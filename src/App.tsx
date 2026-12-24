@@ -1,0 +1,34 @@
+import { Link, Route, Routes } from 'react-router-dom'
+import Layout from './components/Layout'
+import Home from './pages/Home'
+import Login from './pages/Login'
+import Profile from './pages/Profile'
+import ChessHome from './pages/chess/ChessHome'
+import PlayAI from './pages/chess/PlayAI'
+import Analysis from './pages/chess/Analysis'
+import History from './pages/chess/History'
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Home />} />
+        <Route path="login" element={<Login />} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="chess" element={<ChessHome />} />
+        <Route path="chess/play" element={<PlayAI />} />
+        <Route path="chess/analysis" element={<Analysis />} />
+        <Route path="chess/history" element={<History />} />
+        <Route
+          path="*"
+          element={
+            <div className="text-center">
+              <p className="mb-4 text-slate-400">Page not found.</p>
+              <Link to="/" className="btn-primary">Go home</Link>
+            </div>
+          }
+        />
+      </Route>
+    </Routes>
+  )
+}

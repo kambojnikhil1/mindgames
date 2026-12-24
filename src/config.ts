@@ -1,0 +1,37 @@
+// Site-wide settings. Edit these to change what the portal shows.
+
+export const SITE_NAME = 'MindGames'
+
+export const SUPPORT = {
+  // Phone number linked to UPI, WhatsApp and Telegram (international format, digits only).
+  phone: '918193989452',
+  phoneDisplay: '+91 81939 89452',
+  // Your UPI ID (VPA), e.g. "8193989452@ybl". Leave empty to only show the
+  // number. When set, the support dialog also shows a "Pay with UPI app"
+  // button and a QR code.
+  upiId: '',
+  payeeName: 'MindGames',
+}
+
+export interface GameEntry {
+  key: string
+  name: string
+  description: string
+  path: string
+  available: boolean
+  emoji: string
+}
+
+export const GAMES: GameEntry[] = [
+  {
+    key: 'chess',
+    name: 'Chess',
+    description: 'Play the AI, review your games with Stockfish, and sharpen your skills.',
+    path: '/chess',
+    available: true,
+    emoji: '♞',
+  },
+  { key: 'sudoku', name: 'Sudoku', description: 'Logic puzzles for every level.', path: '#', available: false, emoji: '🔢' },
+  { key: 'go', name: 'Go', description: 'The ancient game of territory.', path: '#', available: false, emoji: '⚫' },
+  { key: 'memory', name: 'Memory', description: 'Train recall and focus.', path: '#', available: false, emoji: '🧠' },
+]

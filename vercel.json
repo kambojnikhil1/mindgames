@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/((?!engine/|assets/).*)", "destination": "/index.html" }]
+}

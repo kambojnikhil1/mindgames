@@ -15,7 +15,8 @@ export default function Home() {
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link to="/chess/play" className="btn-primary px-5 py-3 text-base">♞ Play chess now</Link>
-          <Link to="/chess/analysis" className="btn-ghost px-5 py-3 text-base">Analyze a game</Link>
+          <Link to="/chess/puzzles?mode=daily" className="btn-ghost px-5 py-3 text-base">📅 Daily puzzle</Link>
+          <Link to="/chess/puzzles" className="btn-ghost px-5 py-3 text-base">🧩 Train tactics</Link>
         </div>
       </section>
 

@@ -18,7 +18,9 @@ export default function Layout() {
               🧠 {SITE_NAME}
             </Link>
             <nav className="hidden gap-1 sm:flex">
-              <NavLink to="/chess" className={navClass}>Chess</NavLink>
+              <NavLink to="/chess" end className={navClass}>Chess</NavLink>
+              <NavLink to="/chess/puzzles" className={navClass}>Puzzles</NavLink>
+              <NavLink to="/chess/progress" className={navClass}>Progress</NavLink>
               <NavLink to="/chess/history" className={navClass}>My games</NavLink>
             </nav>
           </div>
@@ -36,9 +38,11 @@ export default function Layout() {
             )}
           </div>
         </div>
-        <nav className="flex gap-1 px-4 pb-2 sm:hidden">
-          <NavLink to="/chess" className={navClass}>Chess</NavLink>
-          <NavLink to="/chess/history" className={navClass}>My games</NavLink>
+        <nav className="flex gap-1 overflow-x-auto px-4 pb-2 sm:hidden">
+          <NavLink to="/chess" end className={navClass}>Chess</NavLink>
+          <NavLink to="/chess/puzzles" className={navClass}>Puzzles</NavLink>
+          <NavLink to="/chess/progress" className={navClass}>Progress</NavLink>
+          <NavLink to="/chess/history" className={navClass}>Games</NavLink>
         </nav>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">

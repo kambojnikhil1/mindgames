@@ -7,6 +7,9 @@ import ChessHome from './pages/chess/ChessHome'
 import PlayAI from './pages/chess/PlayAI'
 import Analysis from './pages/chess/Analysis'
 import History from './pages/chess/History'
+import Puzzles from './pages/chess/Puzzles'
+import PuzzleRush from './pages/chess/PuzzleRush'
+import Progress from './pages/chess/Progress'
 
 export default function App() {
   return (
@@ -19,6 +22,9 @@ export default function App() {
         <Route path="chess/play" element={<PlayAI />} />
         <Route path="chess/analysis" element={<Analysis />} />
         <Route path="chess/history" element={<History />} />
+        <Route path="chess/puzzles" element={<Puzzles />} />
+        <Route path="chess/puzzles/rush" element={<PuzzleRush />} />
+        <Route path="chess/progress" element={<Progress />} />
         <Route
           path="*"
           element={

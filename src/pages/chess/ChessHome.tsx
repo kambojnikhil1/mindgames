@@ -4,7 +4,9 @@ const MODES = [
   { to: '/chess/play', title: 'Play vs Computer', desc: '8 strength levels with practice mode: undo, hints and threat warnings.', icon: '🤖', ready: true },
   { to: '/chess/analysis', title: 'Analysis', desc: 'Paste any PGN to see accuracy, blunders and the best moves from Stockfish.', icon: '🔍', ready: true },
   { to: '/chess/history', title: 'My games', desc: 'Every game you finish is saved. Replay and review it.', icon: '📚', ready: true },
-  { to: '#', title: 'Puzzles', desc: 'Tactics trainer with themes and a puzzle rating.', icon: '🧩', ready: false },
+  { to: '/chess/puzzles', title: 'Puzzles', desc: 'Tactics trainer with 40+ themes, a puzzle rating, and review of missed puzzles.', icon: '🧩', ready: true },
+  { to: '/chess/puzzles/rush', title: 'Puzzle Rush', desc: '3 minutes, rising difficulty, three strikes. How far can you get?', icon: '⚡', ready: true },
+  { to: '/chess/progress', title: 'My progress', desc: 'Rating graph, streak, strongest and weakest themes, and what to train next.', icon: '📈', ready: true },
   { to: '#', title: 'Play a friend', desc: 'Real-time games with clocks via a shareable link.', icon: '⚔️', ready: false },
   { to: '#', title: 'Openings & lessons', desc: 'Repertoire builder, drills and structured lessons.', icon: '🎓', ready: false },
 ]

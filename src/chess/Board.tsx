@@ -15,6 +15,8 @@ interface BoardProps {
   movableColor?: 'w' | 'b' | 'both' | null
   lastMove?: { from: string; to: string } | null
   arrows?: BoardArrow[]
+  /** Extra squares to highlight in blue (e.g. puzzle hints). */
+  highlight?: string[]
   /** Return true if the move was accepted. */
   onMove?: (move: { from: string; to: string; promotion?: string }) => boolean
 }
@@ -22,7 +24,7 @@ interface BoardProps {
 const PROMO_PIECES = ['q', 'r', 'b', 'n'] as const
 const PROMO_ICON: Record<string, string> = { q: '♛', r: '♜', b: '♝', n: '♞' }
 
-export default function Board({ fen, orientation = 'white', movableColor = null, lastMove, arrows = [], onMove }: BoardProps) {
+export default function Board({ fen, orientation = 'white', movableColor = null, lastMove, arrows = [], highlight = [], onMove }: BoardProps) {
   const [selected, setSelected] = useState<Square | null>(null)
   const [pendingPromo, setPendingPromo] = useState<{ from: Square; to: Square } | null>(null)
   const [prevFen, setPrevFen] = useState(fen)
@@ -79,6 +81,7 @@ export default function Board({ fen, orientation = 'white', movableColor = null,
       .find((p) => p && p.type === 'k' && p.color === turn)
     if (king) squareStyles[king.square] = { background: 'radial-gradient(circle, rgba(239,68,68,0.9) 0%, rgba(239,68,68,0.3) 60%, transparent 75%)' }
   }
+  for (const sq of highlight) squareStyles[sq] = { background: 'rgba(59, 130, 246, 0.55)' }
   if (selected) {
     squareStyles[selected] = { ...squareStyles[selected], background: 'rgba(16, 185, 129, 0.45)' }
     for (const m of legalTargets) {

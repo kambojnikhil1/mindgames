@@ -9,7 +9,7 @@ export const SUPPORT = {
   // Your UPI ID (VPA), e.g. "8193989452@ybl". Leave empty to only show the
   // number. When set, the support dialog also shows a "Pay with UPI app"
   // button and a QR code.
-  upiId: '',
+  upiId: 'kambojnikhil1-2@okicici',
   payeeName: 'MindGames',
 }
 

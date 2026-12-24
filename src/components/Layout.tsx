@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { Suspense } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { isSupabaseConfigured } from '../lib/supabase'
@@ -8,37 +8,23 @@ import AchievementToast from './AchievementToast'
 import SocialPresence from './SocialPresence'
 import ThemePanel from './ThemePanel'
 import BackgroundFx from './BackgroundFx'
-import { gameOfPath, usePlayTimeTracker } from '../lib/playtime'
-import FullscreenBar from './FullscreenBar'
+import { usePlayTimeTracker } from '../lib/playtime'
+import { gameForPath } from '../platform/registry'
+import { Spinner } from '../platform/GameShell'
 
 const LINKS = [
   ['/dashboard', '📊 Dashboard'],
-  ['/chess', '♞ Chess'],
-  ['/sudoku', '🔢 Sudoku'],
-  ['/memory', '🧠 Memory'],
+  ['/games', '🎮 Games'],
   ['/leaderboard', '🏆 Leaderboard'],
   ['/friends', '👥 Friends'],
-] as const
-
-const CHESS_LINKS = [
-  ['/chess', 'Home'],
-  ['/chess/play', 'vs Computer'],
-  ['/chess/online', 'Play online'],
-  ['/chess/tournaments', 'Tournaments'],
-  ['/chess/puzzles', 'Puzzles'],
-  ['/chess/lessons', 'Lessons'],
-  ['/chess/openings', 'Openings'],
-  ['/chess/progress', 'Progress'],
-  ['/chess/history', 'My games'],
 ] as const
 
 export default function Layout() {
   const { user, profile, signOut } = useAuth()
   const location = useLocation()
   usePlayTimeTracker(location.pathname)
-  const stage = useRef<HTMLDivElement>(null)
-  const isGame = !!gameOfPath(location.pathname)
-  const inChess = location.pathname.startsWith('/chess')
+  // A game keeps its shell mounted while moving between its own sub-pages.
+  const pageKey = gameForPath(location.pathname)?.key ?? location.pathname
   const navClass = ({ isActive }: { isActive: boolean }) =>
     `whitespace-nowrap rounded-full px-3 py-1.5 text-sm transition ${isActive ? 'bg-emerald-500/20 font-semibold text-emerald-300' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-50'}`
 
@@ -54,7 +40,7 @@ export default function Layout() {
             </Link>
             <nav className="hidden gap-0.5 xl:flex">
               {LINKS.map(([to, label]) => (
-                <NavLink key={to} to={to} end={to === '/chess' ? false : undefined} className={navClass}>
+                <NavLink key={to} to={to} className={navClass}>
                   {label}
                 </NavLink>
               ))}
@@ -86,22 +72,12 @@ export default function Layout() {
             <NavLink key={to} to={to} className={navClass}>{label}</NavLink>
           ))}
         </nav>
-        {inChess && (
-          <nav className="border-t border-slate-800/60 bg-slate-900/40">
-            <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 py-1.5">
-              {CHESS_LINKS.map(([to, label]) => (
-                <NavLink key={to} to={to} end={to === '/chess'} className={navClass}>{label}</NavLink>
-              ))}
-            </div>
-          </nav>
-        )}
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
-        <div ref={stage} className="game-stage">
-          <div key={location.pathname} className="page-in">
+        <div key={pageKey} className="page-in">
+          <Suspense fallback={<Spinner />}>
             <Outlet />
-          </div>
-          {isGame && <FullscreenBar target={stage} />}
+          </Suspense>
         </div>
         <AchievementToast />
         <SocialPresence />

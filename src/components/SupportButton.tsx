@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import QRCode from 'qrcode'
 import { SUPPORT } from '../config'
 
 /** Small "Support" button that opens a dialog with UPI / WhatsApp / Telegram details. */
@@ -24,7 +23,7 @@ function SupportDialog({ onClose }: { onClose: () => void }) {
     : null
 
   useEffect(() => {
-    if (upiLink) QRCode.toDataURL(upiLink, { margin: 1, width: 220 }).then(setQr)
+    if (upiLink) import('qrcode').then((q) => q.default.toDataURL(upiLink, { margin: 1, width: 220 })).then(setQr)
   }, [upiLink])
 
   useEffect(() => {

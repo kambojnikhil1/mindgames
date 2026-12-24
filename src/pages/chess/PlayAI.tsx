@@ -1,3 +1,4 @@
+import { useChessPrefs } from '../../games/chess/prefs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Chess } from 'chess.js'
@@ -128,6 +129,7 @@ function GameView({
   onAnalyze: (pgn: string, id: string | null) => void
 }) {
   const level = AI_LEVELS.find((l) => l.id === settings.level)!
+  const [chessPrefs] = useChessPrefs()
   const gameRef = useRef(new Chess())
   const [fen, setFen] = useState(gameRef.current.fen())
   const [orientation, setOrientation] = useState<'white' | 'black'>(settings.color === 'w' ? 'white' : 'black')
@@ -193,8 +195,8 @@ function GameView({
     getEngine()
       .bestMove(game.fen(), level)
       .then((uci) => {
-        // Small delay so instant replies at low levels feel natural.
-        const wait = Math.max(0, 350 - (Date.now() - started))
+        // Wait at least the chosen delay so you can see your own move land first.
+        const wait = Math.max(0, chessPrefs.replyDelay - (Date.now() - started))
         setTimeout(() => {
           if (myToken !== token.current || !uci) return
           const m = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })

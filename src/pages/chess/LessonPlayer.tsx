@@ -1,3 +1,4 @@
+import { useChessPrefs } from '../../games/chess/prefs'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Chess } from 'chess.js'
@@ -93,6 +94,7 @@ function materialOf(c: Chess, color: 'w' | 'b') {
 }
 
 function StepView({ step, onDone, onMistake }: { step: LessonStep; onDone: () => void; onMistake: () => void }) {
+  const [chessPrefs] = useChessPrefs()
   const startFen = step.kind === 'info' ? step.fen ?? null : step.fen
   const game = useRef(new Chess(startFen ?? undefined))
   const [fen, setFen] = useState(startFen)
@@ -169,7 +171,7 @@ function StepView({ step, onDone, onMistake }: { step: LessonStep; onDone: () =>
             setDone(true)
             setStatus({ tone: 'good', text: '✓ Correct!' })
           }
-        }, 500),
+        }, Math.max(600, chessPrefs.replyDelay)),
       )
       return true
     }

@@ -1,3 +1,4 @@
+import { useChessPrefs } from '../games/chess/prefs'
 import { useEffect, useRef, useState } from 'react'
 import { Chess, type Square } from 'chess.js'
 import Board, { type BoardArrow } from './Board'
@@ -19,6 +20,7 @@ interface Props {
 const uciOf = (m: { from: string; to: string; promotion?: string }) => m.from + m.to + (m.promotion ?? '')
 
 export default function PuzzleSolver({ puzzle, onResult, onFinished, allowHelp = true, onStatus }: Props) {
+  const [chessPrefs] = useChessPrefs()
   const game = useRef(new Chess(puzzle.fen))
   const [fen, setFen] = useState(puzzle.fen)
   const [step, setStep] = useState(0) // index into puzzle.moves of the next expected move
@@ -62,7 +64,7 @@ export default function PuzzleSolver({ puzzle, onResult, onFinished, allowHelp =
       setStep(1)
       setStatus('playing')
       startedAt.current = performance.now()
-    }, 500)
+    }, 800)
     const t = timers.current
     return () => t.forEach(clearTimeout)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -106,7 +108,7 @@ export default function PuzzleSolver({ puzzle, onResult, onFinished, allowHelp =
     later(() => {
       apply(puzzle.moves[next])
       setStep(next + 1)
-    }, 400)
+    }, Math.max(600, chessPrefs.replyDelay))
     setStep(next)
     return true
   }

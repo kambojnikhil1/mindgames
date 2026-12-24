@@ -1,0 +1,12 @@
+// Everything a game needs from the platform, in one import:
+//   import { useGameSettings, submitScore, useGameSave, celebrate, playSound } from '../../platform/sdk'
+export type { GameManifest, GameStats, GameCategory, GameMode, LeaderboardDef } from './types'
+export { useGameSettings } from './gameSettings'
+export { useGameSave } from './saves'
+export { Section, Switch, SurfacePicker, chip } from './ui'
+export { submitScore, localBest, formatTime } from '../lib/social'
+export { celebrate } from '../lib/celebrate'
+export { playSound } from '../chess/sound'
+export { logActivity } from '../lib/training'
+export { useAuth } from '../lib/auth'
+export { useTheme, SURFACES } from '../lib/theme'

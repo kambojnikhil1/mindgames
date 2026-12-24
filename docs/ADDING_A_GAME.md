@@ -1,0 +1,100 @@
+# Adding a game
+
+MindGames is built so that a new game is **one folder**. The platform supplies the
+rest: routing, the catalog, search and categories, the game bar (how to play,
+leaderboard, favourite, settings, full screen), play-time tracking, XP and levels on
+the dashboard, leaderboards, cloud saves, and an error boundary so a broken game can't
+take the portal down. No database change is needed.
+
+## 1. Scaffold it
+
+```bash
+npm run new-game -- word-search "Word Search" 🔤 word
+```
+
+That creates `src/games/word-search/` with three files:
+
+| File | What it is |
+| --- | --- |
+| `manifest.ts` | Everything the platform needs to know: name, emoji, card colours, category, path, leaderboard, XP rules |
+| `Game.tsx` | The game (a playable starter to replace) |
+| `settings.tsx` | The game's own options, shown in its ⚙️ Settings drawer |
+
+Run `npm run dev` and open `/word-search`. It's already in the catalog, dashboard
+and leaderboards: the registry (`src/platform/registry.ts`) finds every
+`src/games/*/manifest.ts` on its own.
+
+Categories: `strategy`, `logic`, `memory`, `word`, `math`, `speed`, `puzzle`, `kids`.
+
+## 2. Build the game
+
+Import what you need from the SDK:
+
+```ts
+import { useGameSettings, useGameSave, submitScore, celebrate, playSound, useAuth } from '../../platform/sdk'
+```
+
+| API | Use it for |
+| --- | --- |
+| `useGameSettings(key, defaults)` | This game's options (theme, difficulty, symbols…). Saved per game and synced to the account. |
+| `useGameSave(key, initial, slot?)` | Progress that survives a reload and follows the player to other devices (unfinished puzzle, unlocked levels). Small JSON. |
+| `submitScore(userId, key, mode, timeMs, score?, higherIsBetter?)` | Call when a round ends. Feeds the leaderboard, the dashboard and XP. Works for guests too (saved on the device). |
+| `celebrate()`, `playSound('win' \| 'pop' \| 'match' \| 'miss')` | Confetti and sounds (they respect the player's animation and sound settings). |
+| `Section`, `Switch`, `chip`, `SurfacePicker` | Building blocks for `settings.tsx`, so every game's settings look alike. |
+| `useTheme()` | Portal mode/colours, if the game needs to match them. |
+
+Style with the existing Tailwind classes (`card`, `btn-primary`, `btn-ghost`,
+`input`, `slate-*`, `emerald-*`). They follow the player's theme automatically.
+
+### Rules of thumb
+
+- **Game-specific settings go in the game**, through `useGameSettings` and
+  `settings.tsx`. The portal settings page is only for the portal's look.
+- A game owns everything under its `path`. For several pages, render nested
+  `<Routes>` in the game and list them in `nav` (see `src/games/chess`).
+- Keep heavy code (engines, word lists) behind dynamic imports so the game loads
+  quickly and nothing loads for players who never open it. `load` is already lazy.
+- Use `kids: true` for games suitable for young children and keep big tap targets.
+- Set `idleMinutes` for thinking games, so long pauses still count as play time.
+
+## 3. The manifest
+
+```ts
+const game: GameManifest = {
+  key: 'word-search',            // URL-safe, also the database key. Never change it later.
+  name: 'Word Search',
+  emoji: '🔤',
+  tagline: 'Find the hidden words',
+  description: 'Two sentences for the catalog and the how-to-play panel.',
+  category: 'word',
+  tags: ['letters', 'daily'],     // extra search words
+  status: 'beta',                 // 'live' | 'beta' | 'soon' (card only, no game)
+  added: '2027-01-15',            // "New" badge for 30 days
+  kids: true,
+  colors: ['#38bdf8', '#1d4ed8'], // card gradient
+  path: '/word-search',
+  load: () => import('./Game'),
+  settings: () => import('./settings'),
+  preview: () => import('./preview'),   // optional animated card for the home page
+  featured: 4,                          // optional: show on the home page
+  nav: [{ to: '', label: 'Play' }, { to: 'daily', label: 'Daily' }],
+  howToPlay: ['Find every word in the grid.', 'Drag across the letters.'],
+  leaderboard: {
+    kind: 'score',
+    rank: 'time',                 // 'time' | 'score_asc' (fewest moves) | 'score_desc' (most points)
+    modes: () => [{ key: 'easy', label: 'Easy' }, { key: 'hard', label: 'Hard' }],
+    note: 'Fastest time to find every word.',
+  },
+  xpHelp: 'Easy 10 · Hard 25',
+  xp: (s) => (s.modes.easy?.plays ?? 0) * 10 + (s.modes.hard?.plays ?? 0) * 25,
+  summary: (s) => [['Grids solved', String(s.plays)]],
+}
+```
+
+`xp` and `summary` get the player's history: `plays` and, per mode,
+`{ plays, best_time, best_low, best_high }`.
+
+## 4. Ship it
+
+`npm run lint && npm run build`, commit, push to `main`. GitHub Pages deploys it.
+Change `status` to `'live'` when it's ready.

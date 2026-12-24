@@ -1,3 +1,4 @@
+import { LIVE_GAMES } from '../platform/registry'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
@@ -8,6 +9,8 @@ interface Stats {
   puzzles_solved: number
   sudoku_solved: number
   memory_played: number
+  /** Every finished round of every score-based game (newer databases). */
+  rounds_played?: number
   lessons_done: number
   hours_played: number
 }
@@ -45,11 +48,12 @@ export default function PortalStats() {
     supabase?.rpc('portal_stats').then(({ data, error }) => !error && data && setS(data as Stats))
   }, [])
   if (!s) return null
-  const games = s.chess_games + s.sudoku_solved + s.memory_played
+  const games = s.chess_games + (s.rounds_played ?? s.sudoku_solved + s.memory_played)
   const items = [
     { icon: '👥', value: s.players, label: 'players' },
     { icon: '🟢', value: s.online_now, label: 'online now' },
     { icon: '🎮', value: games, label: 'games played' },
+    { icon: '🕹️', value: LIVE_GAMES.length, label: LIVE_GAMES.length === 1 ? 'game' : 'games to play' },
     { icon: '🧩', value: s.puzzles_solved, label: 'puzzles solved' },
     { icon: '📖', value: s.lessons_done, label: 'lessons finished' },
     { icon: '⏱️', value: s.hours_played, label: 'hours of thinking', decimals: s.hours_played < 100 ? 1 : 0 },
@@ -57,7 +61,7 @@ export default function PortalStats() {
   return (
     <section aria-labelledby="stats-h">
       <h2 id="stats-h" className="mb-4 text-2xl font-bold">🌍 The portal right now</h2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
         {items.map((it) => (
           <div key={it.label} className="card p-4 text-center">
             <div className={`text-2xl ${it.label === 'online now' && it.value > 0 ? 'animate-pulse' : ''}`}>{it.icon}</div>

@@ -1,8 +1,21 @@
+import { Suspense, lazy, type ComponentType } from 'react'
 import { Link } from 'react-router-dom'
+import { useTheme } from '../lib/theme'
+import { GAMES, LIVE_GAMES, getGame } from '../platform/registry'
+import GameTile from '../platform/GameTile'
+import type { GameManifest } from '../platform/types'
 import { useAuth } from '../lib/auth'
-import TodayCard from '../components/TodayCard'
 import PortalStats from '../components/PortalStats'
-import { ChessDemo, MemoryDemo, SudokuDemo } from '../components/HomeDemos'
+const TodayCard = lazy(() => import('../components/TodayCard'))
+const ChessDemo = lazy(() => import('../components/HomeDemos').then((m) => ({ default: m.ChessDemo })))
+
+const FEATURED = LIVE_GAMES.filter((g) => g.featured).sort((a, b) => a.featured! - b.featured!).slice(0, 6)
+const previews = new Map<string, ComponentType>()
+const previewOf = (g: GameManifest) => {
+  if (!g.preview) return null
+  if (!previews.has(g.key)) previews.set(g.key, lazy(g.preview))
+  return previews.get(g.key)!
+}
 
 const BENEFITS = [
   { icon: '🧠', title: 'Memory and focus', text: 'Holding a plan, remembering where the pairs are, keeping track of candidates: these all exercise working memory, the “mental notepad” we use for learning.' },
@@ -45,34 +58,39 @@ export default function Home() {
             </div>
           </div>
           <div className="mx-auto w-full max-w-sm lg:max-w-md">
-            <ChessDemo />
+            <Suspense fallback={<div className="aspect-square w-full rounded-xl bg-slate-800/40" />}>
+              <ChessDemo />
+            </Suspense>
           </div>
         </div>
       </section>
 
       {/* Games */}
+      <ContinuePlaying />
       <section>
-        <h2 className="mb-4 text-2xl font-bold">Pick a game</h2>
-        <div className="grid gap-4 md:grid-cols-3">
-          <GameCard to="/chess" title="Chess" emoji="♞" from="#7b6cf0" to2="#3b2fa8" tag="AI coach · Puzzles · Lessons · Online">
-            <ul className="space-y-1 text-sm text-white/90">
-              <li>🤖 A coach that rates every move and explains it</li>
-              <li>🧩 Thousands of puzzles at your level</li>
-              <li>🏟️ Play friends and join tournaments</li>
-            </ul>
-          </GameCard>
-          <GameCard to="/sudoku" title="Sudoku" emoji="🔢" from="#f5b23c" to2="#d9600a" tag="Tiny 4×4 to Expert · Daily">
-            <div className="mx-auto w-40">
-              <SudokuDemo />
-            </div>
-          </GameCard>
-          <GameCard to="/memory" title="Memory" emoji="🧠" from="#f472b6" to2="#b0247a" tag="Animals · Dinos · Space · Food">
-            <div className="mx-auto w-44">
-              <MemoryDemo />
-            </div>
-          </GameCard>
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-2xl font-bold">Pick a game</h2>
+          <Link to="/games" className="font-semibold text-emerald-400 hover:underline">Browse all {LIVE_GAMES.length} games →</Link>
         </div>
-        <p className="mt-3 text-sm text-slate-500">⚫ Go is coming soon.</p>
+        <div className="grid gap-4 md:grid-cols-3">
+          {FEATURED.map((g) => {
+            const Preview = previewOf(g)
+            return (
+              <GameTile key={g.key} game={g}>
+                {Preview && (
+                  <Suspense fallback={null}>
+                    <Preview />
+                  </Suspense>
+                )}
+              </GameTile>
+            )
+          })}
+        </div>
+        {GAMES.some((g) => g.status === 'soon') && (
+          <p className="mt-3 text-sm text-slate-500">
+            Coming soon: {GAMES.filter((g) => g.status === 'soon').map((g) => `${g.emoji} ${g.name}`).join(', ')}.
+          </p>
+        )}
       </section>
 
       <PortalStats />
@@ -112,14 +130,18 @@ export default function Home() {
         </div>
       </section>
 
-      <TodayCard />
+      <Suspense fallback={null}>
+
+        <TodayCard />
+
+      </Suspense>
 
       <section className="card flex flex-wrap items-center gap-4">
         <span className="text-4xl">🎨</span>
         <div className="flex-1">
           <h2 className="text-lg font-bold">Make it yours</h2>
           <p className="text-sm text-slate-400">
-            Choose Rainbow Kids, calm Focus, Space, Ocean and more. Pick wooden, marble, glass, metal or water boards, and 3D, glass or gold pieces.
+            Choose Rainbow Kids, calm Focus, Space, Ocean and more for the whole portal. Each game has its own ⚙️ Settings too: wooden, marble, glass or water boards, 3D or gold pieces, card packs and more.
           </p>
         </div>
         <Link to="/settings" className="btn-primary">Open settings</Link>
@@ -128,23 +150,16 @@ export default function Home() {
   )
 }
 
-function GameCard({ to, title, emoji, from, to2, tag, children }: { to: string; title: string; emoji: string; from: string; to2: string; tag: string; children: React.ReactNode }) {
+function ContinuePlaying() {
+  const { prefs } = useTheme()
+  const recent = (prefs.recent ?? []).map(getGame).filter((g): g is GameManifest => !!g && g.status !== 'soon').slice(0, 4)
+  if (!recent.length) return null
   return (
-    <Link
-      to={to}
-      className="group relative flex min-h-64 flex-col gap-3 overflow-hidden rounded-2xl p-5 text-white shadow-lg transition hover:-translate-y-1 hover:shadow-2xl"
-      style={{ background: `linear-gradient(135deg, ${from}, ${to2})`, color: '#fff' }}
-    >
-      <div className="pointer-events-none absolute -bottom-8 -right-6 select-none text-9xl opacity-15 transition group-hover:rotate-6 group-hover:scale-110">{emoji}</div>
-      <div className="relative flex items-center gap-3">
-        <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-3xl shadow-inner">{emoji}</span>
-        <div>
-          <h3 className="text-xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>{title}</h3>
-          <p className="text-xs text-white/80">{tag}</p>
-        </div>
+    <section>
+      <h2 className="mb-3 text-lg font-bold">Continue playing</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {recent.map((g) => <GameTile key={g.key} game={g} size="sm" />)}
       </div>
-      <div className="relative flex flex-1 items-center">{children}</div>
-      <span className="relative self-start rounded-full bg-black/20 px-3 py-1 text-sm font-semibold transition group-hover:bg-black/30">Play →</span>
-    </Link>
+    </section>
   )
 }

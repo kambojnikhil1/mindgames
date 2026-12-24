@@ -270,7 +270,7 @@ export default function Sudoku() {
           </div>
         </div>
         <p className="text-center text-sm">
-          <Link to="/leaderboard?board=sudoku" className="text-emerald-400 hover:underline">🏆 Sudoku leaderboard</Link>
+          <Link to="/leaderboard?game=sudoku" className="text-emerald-400 hover:underline">🏆 Sudoku leaderboard</Link>
         </p>
       </div>
     )
@@ -366,7 +366,7 @@ export default function Sudoku() {
             {!user && <p className="text-xs text-slate-500"><Link to="/login?next=/sudoku" className="text-emerald-400">Sign in</Link> to appear on the leaderboard.</p>}
             <div className="flex justify-center gap-2">
               <button className="btn-primary" onClick={() => setGame(null)}>New puzzle</button>
-              <Link to={`/leaderboard?board=sudoku&mode=${scoreMode(game)}`} className="btn-ghost">Leaderboard</Link>
+              <Link to={`/leaderboard?game=sudoku&mode=${scoreMode(game)}`} className="btn-ghost">Leaderboard</Link>
             </div>
           </div>
         ) : (

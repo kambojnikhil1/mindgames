@@ -2,19 +2,21 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { ACHIEVEMENTS, getStreak } from '../lib/training'
-import { formatTime } from '../lib/social'
-import {
-  GAME_META,
-  formatDuration,
-  levelOf,
-  loadDashboard,
-  titleFor,
-  xpFor,
-  type DashboardData,
-  type GameKey,
-} from '../lib/playtime'
+import { formatDuration, levelOf, loadDashboard, statsFor, titleFor, type DashboardData } from '../lib/playtime'
+import { LIVE_GAMES } from '../platform/registry'
+import type { GameManifest } from '../platform/types'
 
-const GAMES: GameKey[] = ['chess', 'sudoku', 'memory']
+/** Validated series colours (see index.css); games beyond the top three fold into "Other". */
+const SERIES = ['var(--game-chess)', 'var(--game-sudoku)', 'var(--game-memory)']
+const OTHER = 'var(--s-500)'
+const gameColor = (g: GameManifest) => g.colors[0]
+
+interface GameRow {
+  game: GameManifest
+  xp: number
+  seconds: number
+  summary: [string, string][]
+}
 
 export default function Dashboard() {
   const { user, profile, loading } = useAuth()
@@ -28,14 +30,22 @@ export default function Dashboard() {
     getStreak(uid).then(setStreak)
   }, [user, loading])
 
-  const xp = useMemo(() => (data ? xpFor(data) : null), [data])
-  if (!data || !xp) return <p className="text-slate-400">Loading your dashboard…</p>
+  const rows = useMemo<GameRow[] | null>(() => {
+    if (!data) return null
+    const seconds: Record<string, number> = {}
+    for (const t of data.time) seconds[t.game] = (seconds[t.game] ?? 0) + t.seconds
+    return LIVE_GAMES.map((game) => {
+      const st = statsFor(game.key, data)
+      return { game, xp: game.xp ? game.xp(st) : st.plays * 10, seconds: seconds[game.key] ?? 0, summary: game.summary?.(st) ?? [['Played', String(st.plays)]] }
+    }).sort((a, b) => b.xp - a.xp || b.seconds - a.seconds)
+  }, [data])
+  if (!data || !rows) return <p className="text-slate-400">Loading your dashboard…</p>
 
-  const totalXp = xp.chess + xp.sudoku + xp.memory
+  const totalXp = rows.reduce((a, r) => a + r.xp, 0)
   const overall = levelOf(totalXp)
-  const seconds: Record<GameKey, number> = { chess: 0, sudoku: 0, memory: 0 }
-  for (const t of data.time) seconds[t.game] = (seconds[t.game] ?? 0) + t.seconds
-  const totalSeconds = seconds.chess + seconds.sudoku + seconds.memory
+  const totalSeconds = rows.reduce((a, r) => a + r.seconds, 0)
+  const played = rows.filter((r) => r.xp > 0 || r.seconds > 0)
+  const shown = played.length ? played : rows.slice(0, 3)
   const name = profile?.username ?? (user ? user.email?.split('@')[0] : 'Guest')
 
   return (
@@ -75,52 +85,64 @@ export default function Dashboard() {
       </section>
 
       {/* Per game */}
-      <section className="grid gap-4 md:grid-cols-3">
-        {GAMES.map((g) => {
-          const lv = levelOf(xp[g])
-          const meta = GAME_META[g]
-          return (
-            <Link key={g} to={meta.path} className="card flex flex-col gap-3">
-              <div className="flex items-center gap-3">
-                <span className="flex h-12 w-12 items-center justify-center rounded-xl text-2xl" style={{ background: `color-mix(in oklab, ${meta.color} 22%, transparent)` }}>
-                  {meta.emoji}
-                </span>
-                <div className="flex-1">
-                  <h2 className="text-lg font-bold">{meta.name}</h2>
-                  <p className="text-xs text-slate-400">Level {lv.level} · {titleFor(lv.level)}</p>
+      <section>
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="text-lg font-bold">{played.length ? `Your games (${played.length})` : 'Start with one of these'}</h2>
+          <Link to="/games" className="text-sm text-emerald-400 hover:underline">All games →</Link>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {shown.map(({ game, xp, seconds, summary }) => {
+            const lv = levelOf(xp)
+            return (
+              <Link key={game.key} to={game.path} className="card flex flex-col gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl text-2xl" style={{ background: `linear-gradient(135deg, ${game.colors[0]}, ${game.colors[1]})` }}>
+                    {game.emoji}
+                  </span>
+                  <div className="flex-1">
+                    <h3 className="text-lg font-bold">{game.name}</h3>
+                    <p className="text-xs text-slate-400">Level {lv.level} · {titleFor(lv.level)}</p>
+                  </div>
+                  <span className="text-right text-xs text-slate-400">
+                    <span className="block text-base font-semibold text-slate-100">{formatDuration(seconds)}</span>
+                    played
+                  </span>
                 </div>
-                <span className="text-right text-xs text-slate-400">
-                  <span className="block text-base font-semibold text-slate-100">{formatDuration(seconds[g])}</span>
-                  played
-                </span>
-              </div>
-              <div>
-                <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${lv.progress * 100}%`, background: meta.color }} />
+                <div>
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                    <div className="h-full rounded-full transition-all duration-700" style={{ width: `${lv.progress * 100}%`, background: gameColor(game) }} />
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">{xp.toLocaleString()} XP · {lv.need - lv.into} to next level</p>
                 </div>
-                <p className="mt-1 text-xs text-slate-500">{xp[g].toLocaleString()} XP · {lv.need - lv.into} to next level</p>
-              </div>
-              <GameStats game={g} data={data} />
-            </Link>
-          )
-        })}
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                  {summary.slice(0, 6).map(([k, v]) => (
+                    <div key={k} className="contents">
+                      <dt className="text-slate-400">{k}</dt>
+                      <dd className="text-right font-medium">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Link>
+            )
+          })}
+        </div>
       </section>
 
       <section className="card">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-bold">Play time, last 14 days</h2>
-          <Legend />
         </div>
         <TimeChart data={data} />
       </section>
 
       <section className="card">
         <h2 className="mb-2 text-lg font-bold">How to earn XP</h2>
-        <div className="grid gap-2 text-sm text-slate-300 sm:grid-cols-3">
-          <p>♞ <b>Chess:</b> win 30 · draw 15 · finish a game 10 · solve a puzzle 5 · finish a lesson 40 · drill an opening line 4</p>
-          <p>🔢 <b>Sudoku:</b> Tiny 5 · Junior 10 · Easy 20 · Medium 30 · Hard 45 · Expert 60 · Daily 35</p>
-          <p>🧠 <b>Memory:</b> Easy 10 · Medium 20 · Hard 35</p>
+        <div className="grid gap-2 text-sm text-slate-300 sm:grid-cols-2 lg:grid-cols-3">
+          {shown.map(({ game }) => (
+            <p key={game.key}>{game.emoji} <b>{game.name}:</b> {game.xpHelp ?? '10 XP for every finished round'}</p>
+          ))}
         </div>
+        <p className="mt-2 text-xs text-slate-500">Your overall level adds up XP from every game.</p>
       </section>
     </div>
   )
@@ -160,69 +182,41 @@ function LevelRing({ level, progress }: { level: number; progress: number }) {
   )
 }
 
-function GameStats({ game, data }: { game: GameKey; data: DashboardData }) {
-  const rows: [string, string][] = []
-  if (game === 'chess') {
-    const c = data.chess
-    rows.push(['Games', `${c.games} (${c.wins}W ${c.draws}D)`], ['Puzzles solved', String(c.puzzles_solved)], ['Lessons', String(c.lessons)])
-    const best = Object.entries(c.ratings).sort((a, b) => b[1] - a[1])[0]
-    if (best) rows.push([`Best rating (${best[0]})`, String(best[1])])
-  } else if (game === 'sudoku') {
-    rows.push(['Puzzles solved', String(data.sudoku.solved)])
-    for (const m of ['tiny', 'junior', 'easy', 'medium', 'hard', 'expert']) if (data.sudoku.best[m]) rows.push([`Best ${m}`, formatTime(data.sudoku.best[m])])
-  } else {
-    rows.push(['Games', String(data.memory.played)])
-    const names: Record<string, string> = { '4x4': 'Easy', '4x6': 'Medium', '6x6': 'Hard' }
-    for (const [m, n] of Object.entries(data.memory.best_moves)) rows.push([`Best ${names[m] ?? m}`, `${n} moves`])
-  }
-  return (
-    <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-      {rows.slice(0, 6).map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-slate-400">{k}</dt>
-          <dd className="text-right font-medium">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-function Legend() {
-  return (
-    <div className="flex gap-3 text-xs text-slate-300">
-      {GAMES.map((g) => (
-        <span key={g} className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm" style={{ background: GAME_META[g].color }} />
-          {GAME_META[g].name}
-        </span>
-      ))}
-    </div>
-  )
-}
-
 /** Stacked bars: minutes per day by game, with a hover tooltip and a table for screen readers. */
 function TimeChart({ data }: { data: DashboardData }) {
   const [hover, setHover] = useState<number | null>(null)
-  const days = useMemo(() => {
-    const out: { day: string; label: string; v: Record<GameKey, number> }[] = []
+  const { days, series } = useMemo(() => {
+    const out: { day: string; label: string; v: Record<string, number> }[] = []
     for (let i = 13; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86_400_000)
-      const key = d.toISOString().slice(0, 10)
-      out.push({ day: key, label: d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }), v: { chess: 0, sudoku: 0, memory: 0 } })
+      out.push({ day: d.toISOString().slice(0, 10), label: d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }), v: {} })
     }
+    const totals: Record<string, number> = {}
     for (const t of data.time) {
       const row = out.find((o) => o.day === t.day)
-      if (row) row.v[t.game] += t.seconds / 60
+      if (!row) continue
+      totals[t.game] = (totals[t.game] ?? 0) + t.seconds
     }
-    return out
+    // Top three games get a colour each; the rest are summed as "Other".
+    const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k)
+    const series = top.map((k, i) => ({ key: k, name: LIVE_GAMES.find((g) => g.key === k)?.name ?? k, color: SERIES[i] }))
+    if (Object.keys(totals).length > 3) series.push({ key: 'other', name: 'Other games', color: OTHER })
+    for (const t of data.time) {
+      const row = out.find((o) => o.day === t.day)
+      if (!row) continue
+      const k = top.includes(t.game) ? t.game : 'other'
+      row.v[k] = (row.v[k] ?? 0) + t.seconds / 60
+    }
+    return { days: out, series }
   }, [data.time])
+  const sum = (d: { v: Record<string, number> }) => Object.values(d.v).reduce((a, b) => a + b, 0)
 
-  const max = Math.max(10, ...days.map((d) => d.v.chess + d.v.sudoku + d.v.memory))
+  const max = Math.max(10, ...days.map(sum))
   const niceMax = Math.ceil(max / 10) * 10
   const W = 700, H = 220, padL = 36, padB = 26, padT = 10
   const bw = (W - padL) / days.length
   const y = (m: number) => H - padB - (m / niceMax) * (H - padB - padT)
-  const total = days.reduce((a, d) => a + d.v.chess + d.v.sudoku + d.v.memory, 0)
+  const total = days.reduce((a, d) => a + sum(d), 0)
 
   if (total < 0.5) {
     return <p className="py-8 text-center text-sm text-slate-400">No play time recorded yet. Play any game and it shows up here.</p>
@@ -230,6 +224,16 @@ function TimeChart({ data }: { data: DashboardData }) {
 
   return (
     <div className="relative">
+      {series.length > 1 && (
+        <div className="mb-2 flex flex-wrap gap-3 text-xs text-slate-300">
+          {series.map((g) => (
+            <span key={g.key} className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: g.color }} />
+              {g.name}
+            </span>
+          ))}
+        </div>
+      )}
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Minutes played per day for the last 14 days, by game">
         {[0, 0.5, 1].map((f) => (
           <g key={f}>
@@ -241,21 +245,21 @@ function TimeChart({ data }: { data: DashboardData }) {
           let acc = 0
           const x = padL + i * bw + bw * 0.2
           const w = bw * 0.6
-          const segs = GAMES.filter((g) => d.v[g] > 0)
+          const segs = series.filter((g) => (d.v[g.key] ?? 0) > 0)
           return (
             <g key={d.day} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
               <rect x={padL + i * bw} y={padT} width={bw} height={H - padB - padT} fill={hover === i ? 'var(--s-800)' : 'transparent'} opacity="0.5" />
               {segs.map((g, k) => {
                 const y0 = y(acc)
-                acc += d.v[g]
+                acc += d.v[g.key]
                 const y1 = y(acc)
                 const top = k === segs.length - 1
                 const h = Math.max(0, y0 - y1 - (k > 0 ? 2 : 0))
                 return (
                   <path
-                    key={g}
+                    key={g.key}
                     d={roundedTop(x, y1, w, h, top ? 4 : 0)}
-                    fill={GAME_META[g].color}
+                    fill={g.color}
                   />
                 )
               })}
@@ -272,10 +276,10 @@ function TimeChart({ data }: { data: DashboardData }) {
           style={{ left: `${((padL + hover * bw + bw / 2) / W) * 100}%`, transform: 'translateX(-50%)' }}
         >
           <p className="mb-1 font-semibold">{days[hover].label}</p>
-          {GAMES.map((g) => (
-            <p key={g} className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm" style={{ background: GAME_META[g].color }} />
-              {GAME_META[g].name}: {formatDuration(days[hover].v[g] * 60)}
+          {series.map((g) => (
+            <p key={g.key} className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-sm" style={{ background: g.color }} />
+              {g.name}: {formatDuration((days[hover].v[g.key] ?? 0) * 60)}
             </p>
           ))}
         </div>
@@ -283,11 +287,11 @@ function TimeChart({ data }: { data: DashboardData }) {
       <table className="sr-only">
         <caption>Minutes played per day</caption>
         <thead>
-          <tr><th>Day</th>{GAMES.map((g) => <th key={g}>{GAME_META[g].name}</th>)}</tr>
+          <tr><th>Day</th>{series.map((g) => <th key={g.key}>{g.name}</th>)}</tr>
         </thead>
         <tbody>
           {days.map((d) => (
-            <tr key={d.day}><td>{d.label}</td>{GAMES.map((g) => <td key={g}>{Math.round(d.v[g])}</td>)}</tr>
+            <tr key={d.day}><td>{d.label}</td>{series.map((g) => <td key={g.key}>{Math.round(d.v[g.key] ?? 0)}</td>)}</tr>
           ))}
         </tbody>
       </table>

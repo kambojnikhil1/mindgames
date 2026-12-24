@@ -258,6 +258,12 @@ export interface Prefs {
   sudokuSurface: string
   memoryPack: string
   memorySurface: string
+  /** Each game's own settings, keyed by game key (see platform/gameSettings). */
+  games: Record<string, Record<string, unknown>>
+  /** Starred games, shown first in the catalog. */
+  favorites: string[]
+  /** Most recently played game keys, newest first. */
+  recent: string[]
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -281,6 +287,9 @@ export const DEFAULT_PREFS: Prefs = {
   sudokuSurface: 'plain',
   memoryPack: 'mix',
   memorySurface: 'plain',
+  games: {},
+  favorites: [],
+  recent: [],
 }
 
 const KEY = 'mindgames.prefs'
@@ -337,6 +346,9 @@ export function applyTheme(prefs: Prefs) {
 interface ThemeCtx {
   prefs: Prefs
   setPrefs: (patch: Partial<Prefs>) => void
+  setGamePrefs: (game: string, patch: Record<string, unknown>) => void
+  toggleFavorite: (game: string) => void
+  markPlayed: (game: string) => void
   choosePreset: (key: string) => void
   mode: 'dark' | 'light'
 }
@@ -384,6 +396,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       prefs,
       mode: prefs.mode === 'auto' ? (systemLight ? 'light' : 'dark') : prefs.mode,
       setPrefs: (patch) => setState((cur) => ({ ...cur, ...patch })),
+      setGamePrefs: (game, patch) => setState((cur) => ({ ...cur, games: { ...cur.games, [game]: { ...cur.games?.[game], ...patch } } })),
+      toggleFavorite: (game) =>
+        setState((cur) => {
+          const f = cur.favorites ?? []
+          return { ...cur, favorites: f.includes(game) ? f.filter((x) => x !== game) : [game, ...f] }
+        }),
+      markPlayed: (game) =>
+        setState((cur) => ((cur.recent ?? [])[0] === game ? cur : { ...cur, recent: [game, ...(cur.recent ?? []).filter((x) => x !== game)].slice(0, 12) })),
       choosePreset: (key) => {
         const pr = PRESETS.find((x) => x.key === key)
         if (!pr) return

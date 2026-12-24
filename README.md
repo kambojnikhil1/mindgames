@@ -71,6 +71,16 @@ A portal of mind games, built for **learning and improving**, not just playing. 
 - **Full screen** on every game page, with settings available inside full screen.
 - **Home page:** a board replaying Morphy’s Opera Game, a Sudoku filling itself in, Memory cards flipping, live portal stats (`portal_stats()` RPC: players, online now, games, puzzles, lessons, hours) and a “Why play mind games?” section.
 
+## Phase 8 (a platform for 100+ games)
+
+- **Games are plugins.** Each game is a folder in `src/games/<key>/` with a `manifest.ts`; the registry finds it automatically. Routes, the catalog, the game bar, play time, XP, the dashboard and leaderboards all come from the manifests. See **[docs/ADDING_A_GAME.md](docs/ADDING_A_GAME.md)** and `npm run new-game`.
+- **Game catalog** at `/games`: search, categories, favourites, kids and new filters, “continue playing”. The header shows Dashboard · Games · Leaderboard · Friends, however many games there are.
+- **Game bar** on every game: sub-pages, how to play, leaderboard, ☆ favourite, **⚙️ the game’s own settings** (boards, pieces, symbols, card packs…), full screen. The portal settings (🎨 and `/settings`) now hold only the portal’s look.
+- **Game SDK** (`src/platform/sdk.ts`): per-game settings, cloud saves (`game_saves` table), scores, sounds, confetti.
+- Each game and page loads on demand, and a crashing game shows an error card instead of breaking the portal.
+- **Database (rerun `supabase/setup.sql`):** any game key accepted for scores and play time, leaderboards for any game (higher-is-better supported), cloud saves, a generic dashboard, totals across games, and a rate limit on score saves.
+- **Chess:** clicking to move now highlights the piece and shows dots on its possible moves (a bug had hidden all square highlights). The computer waits at least 1 second and its piece slides visibly; both are adjustable in Chess ⚙️ Settings.
+
 ### Reviewing fair-play reports
 
 In the Supabase SQL Editor:
@@ -140,6 +150,7 @@ Edit `src/config.ts` → `SUPPORT`. If you add your UPI ID (VPA), e.g. `81939894
 - ~~Phase 5: friends, leaderboards, tournaments, fair play, Sudoku and Memory~~ ✓
 - ~~Phase 6: themes, kids' modes, one dashboard for all games, GitHub Pages~~ ✓
 - ~~Phase 7: AI coach, board materials and 3D pieces, settings page, full screen, live home page~~ ✓
+- ~~Phase 8: game platform (manifests, catalog, game bar, SDK, generic database)~~ ✓
 - **Next ideas:** Go, in-game chat with friends, Swiss tournaments, automatic engine-similarity checks for reported games, mobile app (PWA)
 
 ## License note

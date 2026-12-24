@@ -3,26 +3,16 @@
 import { useEffect, useRef } from 'react'
 import { supabase } from './supabase'
 import { useAuth } from './auth'
+import { gameForPath } from '../platform/registry'
+import type { GameStats } from '../platform/types'
 
-export type GameKey = 'chess' | 'sudoku' | 'memory'
-
-export const GAME_META: Record<GameKey, { name: string; emoji: string; color: string; path: string }> = {
-  chess: { name: 'Chess', emoji: '♞', color: 'var(--game-chess)', path: '/chess' },
-  sudoku: { name: 'Sudoku', emoji: '🔢', color: 'var(--game-sudoku)', path: '/sudoku' },
-  memory: { name: 'Memory', emoji: '🧠', color: 'var(--game-memory)', path: '/memory' },
-}
-
-export function gameOfPath(path: string): GameKey | null {
-  if (path.startsWith('/chess')) return 'chess'
-  if (path.startsWith('/sudoku')) return 'sudoku'
-  if (path.startsWith('/memory')) return 'memory'
-  return null
-}
+/** Any registered game's key (see src/games/<key>/manifest.ts). */
+export type GameKey = string
 
 const LOCAL_KEY = 'mindgames.playtime' // { 'YYYY-MM-DD': { chess: seconds, ... } }
 const today = () => new Date().toISOString().slice(0, 10)
 
-type LocalTime = Record<string, Partial<Record<GameKey, number>>>
+type LocalTime = Record<string, Record<GameKey, number>>
 const readLocal = (): LocalTime => {
   try {
     return JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '{}')
@@ -44,7 +34,9 @@ function addLocal(game: GameKey, seconds: number) {
 /** Count active play time on game pages. Call once, in the layout. */
 export function usePlayTimeTracker(pathname: string) {
   const { user } = useAuth()
-  const game = gameOfPath(pathname)
+  const meta = gameForPath(pathname)
+  const game = meta?.key ?? null
+  const idleLimit = (meta?.idleMinutes ?? 2) * 60_000
   const lastInput = useRef(Date.now())
   const pending = useRef(0)
 
@@ -66,8 +58,7 @@ export function usePlayTimeTracker(pathname: string) {
       if (supabase && user) supabase.rpc('add_play_time', { p_game: game, p_seconds: Math.min(s, 300) }).then(({ error }) => error && console.warn(error.message))
     }
     const tick = window.setInterval(() => {
-      // Thinking time counts too: a chess player may not touch anything for a while.
-      const idleLimit = game === 'chess' ? 5 * 60_000 : 2 * 60_000
+      // Thinking time counts too: games can set a longer idle limit in their manifest.
       if (!document.hidden && Date.now() - lastInput.current < idleLimit) pending.current += 5
       if (pending.current >= 60) flush()
     }, 5000)
@@ -80,44 +71,45 @@ export function usePlayTimeTracker(pathname: string) {
       window.removeEventListener('pagehide', flush)
       flush()
     }
-  }, [game, user])
+  }, [game, user, idleLimit])
 }
 
 // ---------------------------------------------------------------------------
 // Dashboard data
 // ---------------------------------------------------------------------------
 
+export type ModeStats = GameStats['modes'][string]
+
 export interface DashboardData {
-  chess: {
-    games: number
-    wins: number
-    draws: number
-    online_games: number
-    puzzles_solved: number
-    puzzles_failed: number
-    lessons: number
-    drills: number
-    ratings: Record<string, number>
-  }
-  sudoku: { solved: number; by_mode: Record<string, number>; best: Record<string, number> }
-  memory: { played: number; by_mode: Record<string, number>; best_moves: Record<string, number> }
+  /** Chess-specific numbers from its own tables. */
+  chess: Record<string, unknown>
+  /** Finished rounds of every score-based game: scores[game][mode]. */
+  scores: Record<GameKey, Record<string, ModeStats>>
   time: { day: string; game: GameKey; seconds: number }[]
   streak: number
   achievements: number
 }
 
-/** XP rules, shared by signed-in users and guests. */
-export function xpFor(d: DashboardData): Record<GameKey, number> {
-  const c = d.chess
-  const losses = Math.max(0, c.games - c.wins - c.draws)
-  const chess = c.wins * 30 + c.draws * 15 + losses * 10 + c.puzzles_solved * 5 + c.puzzles_failed + c.lessons * 40 + c.drills * 4
-  const sudokuPts: Record<string, number> = { tiny: 5, junior: 10, easy: 20, medium: 30, hard: 45, expert: 60 }
-  let sudoku = 0
-  for (const [mode, n] of Object.entries(d.sudoku.by_mode)) sudoku += n * (mode.startsWith('daily') ? 35 : (sudokuPts[mode] ?? 20))
-  const memPts: Record<string, number> = { '4x4': 10, '4x6': 20, '6x6': 35 }
-  let memory = 0
-  for (const [mode, n] of Object.entries(d.memory.by_mode)) memory += n * (memPts[mode] ?? 10)
-  return { chess, sudoku, memory }
+/** Older databases (before the platform migration) return per-game blocks instead of `scores`. */
+function normalize(raw: Record<string, unknown>): DashboardData {
+  const d = raw as unknown as DashboardData & {
+    sudoku?: { by_mode: Record<string, number>; best: Record<string, number> }
+    memory?: { by_mode: Record<string, number>; best_moves: Record<string, number> }
+  }
+  if (!d.scores) {
+    d.scores = {}
+    if (d.sudoku) d.scores.sudoku = Object.fromEntries(Object.entries(d.sudoku.by_mode).map(([m, n]) => [m, { plays: n, best_time: d.sudoku!.best[m] ?? null, best_low: null, best_high: null }]))
+    if (d.memory) d.scores.memory = Object.fromEntries(Object.entries(d.memory.by_mode).map(([m, n]) => [m, { plays: n, best_time: null, best_low: d.memory!.best_moves[m] ?? null, best_high: null }]))
+  }
+  return d
+}
+
+/** What a game's manifest sees: its plays per mode, plus its own extra data (chess). */
+export function statsFor(game: GameKey, d: DashboardData): GameStats {
+  const modes = d.scores[game] ?? {}
+  const plays = Object.values(modes).reduce((a, m) => a + m.plays, 0)
+  const extra = (d as unknown as Record<string, unknown>)[game]
+  return { plays, modes, extra: extra && typeof extra === 'object' && !Array.isArray(extra) ? (extra as Record<string, unknown>) : undefined }
 }
 
 /** Level n needs 100·n(n+1)/2 XP in total: 100, 300, 600, 1000… */
@@ -134,7 +126,7 @@ export const titleFor = (level: number) => TITLES[Math.min(TITLES.length - 1, Ma
 export async function loadDashboard(userId: string | null): Promise<DashboardData> {
   if (supabase && userId) {
     const { data, error } = await supabase.rpc('my_dashboard')
-    if (!error && data) return data as DashboardData
+    if (!error && data) return normalize(data as Record<string, unknown>)
     console.warn('Dashboard RPC failed, using this device only', error?.message)
   }
   return localDashboard()
@@ -156,22 +148,19 @@ export function localDashboard(): DashboardData {
   const pz = readJson<{ rating: { rating: number }; attempts: { solved: boolean }[] }>('mindgames.chess.puzzles', { rating: { rating: 1500 }, attempts: [] })
   const lessons = Object.values(readJson<Record<string, { completed: boolean }>>('mindgames.lessons', {})).filter((l) => l.completed).length
   const drills = readJson<{ reviews: number }[]>('mindgames.chess.repertoire', []).reduce((a, r) => a + (r.reviews ?? 0), 0)
-  const log = readJson<{ game: 'sudoku' | 'memory'; mode: string; timeMs: number; score: number | null }[]>('mindgames.scorelog', [])
-  const sudoku = { solved: 0, by_mode: {} as Record<string, number>, best: {} as Record<string, number> }
-  const memory = { played: 0, by_mode: {} as Record<string, number>, best_moves: {} as Record<string, number> }
+  const log = readJson<{ game: string; mode: string; timeMs: number; score: number | null }[]>('mindgames.scorelog', [])
+  const scores: DashboardData['scores'] = {}
   for (const e of log) {
-    if (e.game === 'sudoku') {
-      sudoku.solved++
-      sudoku.by_mode[e.mode] = (sudoku.by_mode[e.mode] ?? 0) + 1
-      sudoku.best[e.mode] = Math.min(sudoku.best[e.mode] ?? Infinity, e.timeMs)
-    } else {
-      memory.played++
-      memory.by_mode[e.mode] = (memory.by_mode[e.mode] ?? 0) + 1
-      if (e.score != null) memory.best_moves[e.mode] = Math.min(memory.best_moves[e.mode] ?? Infinity, e.score)
+    const m = ((scores[e.game] ??= {})[e.mode] ??= { plays: 0, best_time: null, best_low: null, best_high: null })
+    m.plays++
+    m.best_time = Math.min(m.best_time ?? Infinity, e.timeMs)
+    if (e.score != null) {
+      m.best_low = Math.min(m.best_low ?? Infinity, e.score)
+      m.best_high = Math.max(m.best_high ?? -Infinity, e.score)
     }
   }
   const time: DashboardData['time'] = []
-  for (const [day, g] of Object.entries(readLocal())) for (const [game, seconds] of Object.entries(g)) time.push({ day, game: game as GameKey, seconds: seconds ?? 0 })
+  for (const [day, g] of Object.entries(readLocal())) for (const [game, seconds] of Object.entries(g)) time.push({ day, game, seconds: seconds ?? 0 })
   return {
     chess: {
       games: games.length,
@@ -184,8 +173,7 @@ export function localDashboard(): DashboardData {
       drills,
       ratings: pz.attempts.length ? { puzzle: Math.round(pz.rating.rating) } : {},
     },
-    sudoku,
-    memory,
+    scores,
     time,
     streak: 0,
     achievements: readJson<string[]>('mindgames.achievements', []).length,

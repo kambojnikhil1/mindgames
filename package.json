@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "validate:lessons": "node --experimental-strip-types scripts/validate-lessons.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "new-game": "node scripts/new-game.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

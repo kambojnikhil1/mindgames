@@ -116,8 +116,8 @@ export interface BoardRow {
   games: number
   online: boolean
 }
-export const leaderboard = (category: string, friendsOnly = false) =>
-  rpc<BoardRow[]>('leaderboard', { p_category: category, p_friends_only: friendsOnly, p_limit: 100 })
+export const leaderboard = (category: string, friendsOnly = false, game = 'chess') =>
+  rpc<BoardRow[]>('leaderboard', game === 'chess' ? { p_category: category, p_friends_only: friendsOnly, p_limit: 100 } : { p_category: category, p_friends_only: friendsOnly, p_limit: 100, p_game: game })
 
 export interface ScoreRow {
   rank: number
@@ -127,14 +127,20 @@ export interface ScoreRow {
   score: number | null
   created_at: string
 }
-export const scoreLeaderboard = (game: 'sudoku' | 'memory', mode: string) =>
-  rpc<ScoreRow[]>('score_leaderboard', { p_game: game, p_mode: mode, p_limit: 100 })
+export const scoreLeaderboard = (game: string, mode: string, higherIsBetter = false) =>
+  rpc<ScoreRow[]>('score_leaderboard', higherIsBetter ? { p_game: game, p_mode: mode, p_limit: 100, p_higher_better: true } : { p_game: game, p_mode: mode, p_limit: 100 })
 
-/** Save a finished Sudoku/Memory result. Always keeps a local best; also saves to the account when signed in. */
-export async function submitScore(userId: string | null, game: 'sudoku' | 'memory', mode: string, timeMs: number, score: number | null = null) {
+/**
+ * Save a finished round of any game. Always keeps a local best; also saves to the
+ * account when signed in. `score` is optional (time-only games); set
+ * `higherIsBetter` for points-style games.
+ */
+export async function submitScore(userId: string | null, game: string, mode: string, timeMs: number, score: number | null = null, higherIsBetter = false) {
   const key = `mindgames.${game}.best.${mode}`
   const prev = JSON.parse(localStorage.getItem(key) ?? 'null') as { timeMs: number; score: number | null } | null
-  const better = !prev || (score ?? 0) < (prev.score ?? 0) || ((score ?? 0) === (prev.score ?? 0) && timeMs < prev.timeMs)
+  const s = score ?? 0
+  const p = prev?.score ?? 0
+  const better = !prev || (higherIsBetter ? s > p : s < p) || (s === p && timeMs < prev.timeMs)
   if (better) localStorage.setItem(key, JSON.stringify({ timeMs, score }))
   // History for the dashboard (guests) and XP.
   try {
@@ -145,13 +151,13 @@ export async function submitScore(userId: string | null, game: 'sudoku' | 'memor
     // ignore storage errors
   }
   if (supabase && userId) {
-    const { error } = await supabase.from('game_scores').insert({ user_id: userId, game_key: game, mode, time_ms: Math.max(1000, Math.round(timeMs)), score })
+    const { error } = await supabase.from('game_scores').insert({ user_id: userId, game_key: game, mode, time_ms: Math.max(0, Math.round(timeMs)), score })
     if (error) console.error(error)
   }
   return { best: better, prev }
 }
 
-export function localBest(game: 'sudoku' | 'memory', mode: string): { timeMs: number; score: number | null } | null {
+export function localBest(game: string, mode: string): { timeMs: number; score: number | null } | null {
   return JSON.parse(localStorage.getItem(`mindgames.${game}.best.${mode}`) ?? 'null')
 }
 

@@ -130,7 +130,7 @@ export default function Memory() {
             )
           })}
         </div>
-        <Link to="/leaderboard?board=memory" className="text-sm text-emerald-400 hover:underline">🏆 Memory leaderboard</Link>
+        <Link to="/leaderboard?game=memory" className="text-sm text-emerald-400 hover:underline">🏆 Memory leaderboard</Link>
       </div>
     )
   }
@@ -181,7 +181,7 @@ export default function Memory() {
           {!user && <p className="text-xs text-slate-500"><Link to="/login?next=/memory" className="text-emerald-400">Sign in</Link> to appear on the leaderboard.</p>}
           <div className="flex justify-center gap-2">
             <button className="btn-primary" onClick={() => start(cfg.key)}>Play again</button>
-            <Link to={`/leaderboard?board=memory&mode=${cfg.key}`} className="btn-ghost">Leaderboard</Link>
+            <Link to={`/leaderboard?game=memory&mode=${cfg.key}`} className="btn-ghost">Leaderboard</Link>
           </div>
         </div>
       )}

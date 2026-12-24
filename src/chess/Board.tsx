@@ -1,3 +1,4 @@
+import { useChessPrefs } from '../games/chess/prefs'
 import { useId, useMemo, useState, type CSSProperties } from 'react'
 import { Chess, type Square } from 'chess.js'
 import { Chessboard, defaultPieces } from 'react-chessboard'
@@ -70,8 +71,6 @@ interface BoardProps {
   badge?: { square: string; cls: MoveClass } | null
 }
 
-const isLight = (sq: string) => (sq.charCodeAt(0) - 97 + Number(sq[1])) % 2 === 0
-
 const PROMO_PIECES = ['q', 'r', 'b', 'n'] as const
 const PROMO_ICON: Record<string, string> = { q: '♛', r: '♜', b: '♝', n: '♞' }
 
@@ -87,6 +86,7 @@ export default function Board({ fen, orientation = 'white', movableColor = null,
   }
 
   const { prefs } = useTheme()
+  const [chessPrefs] = useChessPrefs()
   const look = BOARDS[prefs.board] ?? BOARDS.classic
   const pieceSet = PIECE_SETS[prefs.pieces] ?? PIECE_SETS.classic
   const style = prefs.pieceStyle ?? 'shadow'
@@ -159,14 +159,13 @@ export default function Board({ fen, orientation = 'white', movableColor = null,
   for (const sq of highlight) squareStyles[sq] = { boxShadow: 'inset 0 0 0 999px rgba(59, 130, 246, 0.55)' }
   if (selected) {
     squareStyles[selected] = { ...squareStyles[selected], boxShadow: 'inset 0 0 0 999px color-mix(in oklab, var(--a-400) 55%, transparent)' }
-    for (const m of legalTargets) {
+    for (const m of chessPrefs.showLegal ? legalTargets : []) {
       squareStyles[m.to] = {
         ...squareStyles[m.to],
-        backgroundImage: `${
-          m.captured
-            ? 'radial-gradient(circle, transparent 55%, color-mix(in oklab, var(--a-500) 75%, transparent) 56%)'
-            : 'radial-gradient(circle, color-mix(in oklab, var(--a-500) 75%, transparent) 22%, transparent 24%)'
-        }, ${(isLight(m.to) ? look.light : look.dark).replace(/ fixed$/, '')}`,
+        // Drawn on the overlay div, so the square's own material shows through around the dot.
+        backgroundImage: m.captured
+          ? 'radial-gradient(circle, transparent 58%, color-mix(in oklab, var(--a-500) 80%, transparent) 60%, color-mix(in oklab, var(--a-500) 80%, transparent) 70%, transparent 72%)'
+          : 'radial-gradient(circle, color-mix(in oklab, var(--a-500) 80%, transparent) 20%, transparent 22%)',
       }
     }
   }
@@ -216,7 +215,8 @@ export default function Board({ fen, orientation = 'white', movableColor = null,
           darkSquareNotationStyle: { color: inkLight, fontWeight: 700 },
           lightSquareNotationStyle: { color: inkDark, fontWeight: 700 },
           squareRenderer: ({ square, children }) => (
-            <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+            // A custom renderer replaces the library's own square div, so apply the highlights here.
+            <div style={{ position: 'relative', width: '100%', height: '100%', ...squareStyles[square] }}>
               {children}
               {badge && badge.square === square && (
                 <span key={`${badge.square}-${badge.cls}`} className="pop pointer-events-none absolute -right-[12%] -top-[12%] z-10" style={{ width: '46%', height: '46%' }}>
@@ -227,7 +227,7 @@ export default function Board({ fen, orientation = 'white', movableColor = null,
           ),
           showNotation: prefs.coords,
           ...(pieces ? { pieces } : {}),
-          animationDurationInMs: 180,
+          animationDurationInMs: chessPrefs.animationMs,
           boardStyle: framed
             ? { borderRadius: '8px', overflow: 'visible', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.25)' }
             : {

@@ -44,7 +44,7 @@ Without Supabase keys the app runs in guest mode, and games are saved in the bro
 ## Connect Supabase
 
 1. Create a project at supabase.com.
-2. **SQL Editor** → **New query** → paste `supabase/migrations/20261224000000_init.sql` → **Run**. Then do the same, in order, with `supabase/migrations/20261224010000_puzzles.sql` and `supabase/migrations/20261224020000_multiplayer.sql`. Together they create every table (profiles, games, ratings, puzzles, challenges, friendships, repertoire, lessons, achievements) with Row Level Security, plus the puzzle functions.
+2. **SQL Editor** → **New query** → paste the whole of `supabase/setup.sql` → **Run**. It creates every table (profiles, games, ratings, puzzles, challenges, friendships, repertoire, lessons, achievements) with Row Level Security, plus the puzzle and online-game functions. It's safe to run again at any time, for example after pulling new changes. (`supabase/migrations/` holds the same SQL split into steps for the Supabase CLI.)
 3. The project URL and publishable key are already in `.env`.
 4. **Authentication → URL Configuration**: add your site URL (e.g. `http://localhost:5173` and your production domain).
 5. Optional: **Authentication → Providers → Google** to turn on Google sign-in.

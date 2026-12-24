@@ -7,15 +7,16 @@ create index if not exists puzzles_rnd_idx on public.puzzles (rnd);
 create index if not exists puzzles_rating_rnd_idx on public.puzzles (rating, rnd);
 
 -- Failed puzzles come back for review: 1, 3, 7, 21 days.
-create table public.puzzle_reviews (
+create table if not exists public.puzzle_reviews (
   user_id uuid not null references public.profiles (id) on delete cascade,
   puzzle_id text not null references public.puzzles (id) on delete cascade,
   step int not null default 0,
   next_review_at timestamptz not null,
   primary key (user_id, puzzle_id)
 );
-create index on public.puzzle_reviews (user_id, next_review_at);
+create index if not exists puzzle_reviews_user_id_next_review_at_idx on public.puzzle_reviews (user_id, next_review_at);
 alter table public.puzzle_reviews enable row level security;
+drop policy if exists "Users see their reviews" on public.puzzle_reviews;
 create policy "Users see their reviews" on public.puzzle_reviews for select using (auth.uid() = user_id);
 
 -- Attempts are written only through record_puzzle_attempt() so ratings can't be edited directly.

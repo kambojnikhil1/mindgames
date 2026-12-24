@@ -4,6 +4,7 @@ import { puzzleStats, themeName, type PuzzleStats } from '../../chess/puzzles'
 import { listGames, type SavedGame } from '../../chess/games'
 import { AI_LEVELS } from '../../chess/engine'
 import { useAuth } from '../../lib/auth'
+import { supabase } from '../../lib/supabase'
 
 const dayKey = (d: Date) => d.toISOString().slice(0, 10)
 
@@ -17,12 +18,21 @@ export default function Progress() {
   const { user, loading } = useAuth()
   const [stats, setStats] = useState<PuzzleStats | null>(null)
   const [games, setGames] = useState<SavedGame[]>([])
+  const [online, setOnline] = useState<{ category: string; rating: number; games_played: number }[]>([])
 
   useEffect(() => {
     if (loading) return
     const id = user?.id ?? null
     puzzleStats(id).then(setStats)
     listGames(id).then(setGames)
+    if (supabase && id) {
+      supabase
+        .from('ratings')
+        .select('category, rating, games_played')
+        .eq('user_id', id)
+        .in('category', ['bullet', 'blitz', 'rapid', 'classical'])
+        .then(({ data }) => setOnline((data ?? []) as typeof online))
+    }
   }, [user, loading])
 
   // Merge puzzle activity with game dates (guest stats don't include games).
@@ -92,6 +102,27 @@ export default function Progress() {
         <Tile label="Avg accuracy" value={gameStats.avgAcc != null ? `${gameStats.avgAcc.toFixed(1)}%` : '-'} sub="last 10 reviewed games" />
         <Tile label="Streak" value={`${streak} 🔥`} sub={streak === 1 ? 'day' : 'days in a row'} />
       </div>
+
+      {user && (
+        <div className="card">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-semibold">Online ratings</h2>
+            <Link to="/chess/online" className="text-sm text-emerald-400 hover:underline">Play rated →</Link>
+          </div>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {['bullet', 'blitz', 'rapid', 'classical'].map((c) => {
+              const r = online.find((o) => o.category === c)
+              return (
+                <div key={c} className="rounded-lg bg-slate-950/60 p-3">
+                  <p className="text-xs capitalize text-slate-400">{c}</p>
+                  <p className="text-xl font-bold tabular-nums">{r ? Math.round(r.rating) : '-'}</p>
+                  <p className="text-xs text-slate-500">{r ? `${r.games_played} rated games` : 'not played yet'}</p>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       <Recommendations stats={stats} weakest={weakest} streak={streak} gamesTotal={gameStats.total} />
 

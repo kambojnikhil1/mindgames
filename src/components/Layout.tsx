@@ -17,8 +17,9 @@ export default function Layout() {
             <Link to="/" className="text-lg font-bold">
               🧠 {SITE_NAME}
             </Link>
-            <nav className="hidden gap-1 sm:flex">
+            <nav className="hidden gap-1 md:flex">
               <NavLink to="/chess" end className={navClass}>Chess</NavLink>
+              <NavLink to="/chess/online" className={navClass}>Play online</NavLink>
               <NavLink to="/chess/puzzles" className={navClass}>Puzzles</NavLink>
               <NavLink to="/chess/progress" className={navClass}>Progress</NavLink>
               <NavLink to="/chess/history" className={navClass}>My games</NavLink>
@@ -38,8 +39,9 @@ export default function Layout() {
             )}
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-4 pb-2 sm:hidden">
+        <nav className="flex gap-1 overflow-x-auto px-4 pb-2 md:hidden">
           <NavLink to="/chess" end className={navClass}>Chess</NavLink>
+          <NavLink to="/chess/online" className={navClass}>Online</NavLink>
           <NavLink to="/chess/puzzles" className={navClass}>Puzzles</NavLink>
           <NavLink to="/chess/progress" className={navClass}>Progress</NavLink>
           <NavLink to="/chess/history" className={navClass}>Games</NavLink>

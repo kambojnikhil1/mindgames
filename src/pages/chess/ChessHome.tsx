@@ -7,7 +7,7 @@ const MODES = [
   { to: '/chess/puzzles', title: 'Puzzles', desc: 'Tactics trainer with 40+ themes, a puzzle rating, and review of missed puzzles.', icon: '🧩', ready: true },
   { to: '/chess/puzzles/rush', title: 'Puzzle Rush', desc: '3 minutes, rising difficulty, three strikes. How far can you get?', icon: '⚡', ready: true },
   { to: '/chess/progress', title: 'My progress', desc: 'Rating graph, streak, strongest and weakest themes, and what to train next.', icon: '📈', ready: true },
-  { to: '#', title: 'Play a friend', desc: 'Real-time games with clocks via a shareable link.', icon: '⚔️', ready: false },
+  { to: '/chess/online', title: 'Play online', desc: 'Challenge a friend with a link or join an open game. Live clocks and ratings.', icon: '⚔️', ready: true },
   { to: '#', title: 'Openings & lessons', desc: 'Repertoire builder, drills and structured lessons.', icon: '🎓', ready: false },
 ]
 

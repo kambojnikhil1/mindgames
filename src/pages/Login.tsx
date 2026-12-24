@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 
 export default function Login() {
   const { user } = useAuth()
+  const [params] = useSearchParams()
+  const next = params.get('next')?.startsWith('/') ? params.get('next')! : '/'
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -12,7 +14,7 @@ export default function Login() {
   const [message, setMessage] = useState<{ type: 'error' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
-  if (user) return <Navigate to="/" replace />
+  if (user) return <Navigate to={next} replace />
   if (!supabase) {
     return (
       <div className="card mx-auto max-w-md">
@@ -34,14 +36,14 @@ export default function Login() {
         : await supabase!.auth.signUp({
             email,
             password,
-            options: { data: { username }, emailRedirectTo: window.location.origin },
+            options: { data: { username }, emailRedirectTo: window.location.origin + next },
           })
     setBusy(false)
     if (error) setMessage({ type: 'error', text: error.message })
     else if (mode === 'signup') setMessage({ type: 'info', text: 'Check your email to confirm your account.' })
   }
 
-  const google = () => supabase!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
+  const google = () => supabase!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + next } })
 
   return (
     <div className="mx-auto max-w-md">

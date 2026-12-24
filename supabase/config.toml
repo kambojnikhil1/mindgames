@@ -1,0 +1,6 @@
+# Used by the Supabase CLI (npx supabase ...). Only the settings MindGames needs.
+project_id = "mindgames"
+
+[functions.chess-game]
+# The function checks the user's token itself.
+verify_jwt = false

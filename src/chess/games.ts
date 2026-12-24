@@ -12,7 +12,31 @@ export interface SavedGame {
   pgn: string
   accuracy_white: number | null
   accuracy_black: number | null
+  opponent_name?: string | null
+  time_control?: string | null
+  rated?: boolean
 }
+
+interface GameRow extends Omit<SavedGame, 'user_color'> {
+  user_color: 'w' | 'b' | null
+  white_id: string | null
+  black_id: string | null
+  status?: string
+  white?: { username: string | null } | null
+  black?: { username: string | null } | null
+}
+
+/** Human games store no user_color: work it out from who played White. */
+function fromRow(row: GameRow, userId: string | null): SavedGame {
+  const { white, black, white_id, black_id, ...rest } = row
+  void black_id
+  const color: 'w' | 'b' = row.user_color ?? (white_id === userId ? 'w' : 'b')
+  const opp = color === 'w' ? black : white
+  return { ...rest, user_color: color, opponent_name: opp?.username ?? null }
+}
+
+const ROW_SELECT =
+  'id, created_at, opponent_type, ai_level, user_color, result, termination, pgn, accuracy_white, accuracy_black, white_id, black_id, status, time_control, rated, white:profiles!games_white_id_fkey(username), black:profiles!games_black_id_fkey(username)'
 
 const LOCAL_KEY = 'mindgames.chess.games'
 
@@ -67,12 +91,14 @@ export async function listGames(userId: string | null): Promise<SavedGame[]> {
   if (supabase && userId) {
     const { data, error } = await supabase
       .from('games')
-      .select('id, created_at, opponent_type, ai_level, user_color, result, termination, pgn, accuracy_white, accuracy_black')
+      .select(ROW_SELECT)
       .eq('game_key', 'chess')
-      .eq('created_by', userId)
+      .eq('status', 'finished')
+      .or(`created_by.eq.${userId},white_id.eq.${userId},black_id.eq.${userId}`)
       .order('created_at', { ascending: false })
       .limit(100)
-    if (!error && data) return [...(data as SavedGame[]), ...local]
+    if (error) console.error(error)
+    if (!error && data) return [...(data as unknown as GameRow[]).map((r) => fromRow(r, userId)), ...local]
   }
   return local
 }
@@ -80,8 +106,10 @@ export async function listGames(userId: string | null): Promise<SavedGame[]> {
 export async function getGame(id: string): Promise<SavedGame | null> {
   if (id.startsWith('local-')) return readLocal().find((g) => g.id === id) ?? null
   if (!supabase) return null
-  const { data } = await supabase.from('games').select('*').eq('id', id).maybeSingle()
-  return (data as SavedGame) ?? null
+  const { data } = await supabase.from('games').select(ROW_SELECT).eq('id', id).maybeSingle()
+  if (!data) return null
+  const { data: session } = await supabase.auth.getSession()
+  return fromRow(data as unknown as GameRow, session.session?.user.id ?? null)
 }
 
 export async function saveAccuracy(id: string, w: number, b: number) {

@@ -22,6 +22,15 @@ A portal of mind games, built for **learning and improving**, not just playing. 
 - **Progress dashboard:** rating graph, training streak and activity heatmap, strongest and weakest themes, results by computer level, and suggestions for what to train next
 - 2,600 puzzles are bundled (`public/puzzles/sample.json`) so everything works before you import the full database
 
+## Phase 3 (play people online)
+
+- **Play a friend:** pick a time control (bullet to classical, or unlimited), your color, and rated or casual. Share the link on WhatsApp or Telegram, and the game starts when they accept
+- **Open games lobby:** join anyone's open game. The list updates live
+- **Live games:** moves and clocks sync in real time (Supabase Realtime). The server keeps the clock, so nobody can fake their time. Every move is checked by the `chess-game` Edge Function
+- Draw offers, takeback requests, resign, abort (before move 2), timeouts, and **claim victory** if your opponent disconnects for 60 seconds
+- **Rematch** with colors swapped, one click for each player
+- **Glicko-2 ratings** for bullet, blitz, rapid and classical, shown on the Progress page; finished online games appear in My games and can be reviewed with Stockfish
+
 ## Run locally
 
 ```bash
@@ -35,10 +44,24 @@ Without Supabase keys the app runs in guest mode, and games are saved in the bro
 ## Connect Supabase
 
 1. Create a project at supabase.com.
-2. **SQL Editor** → **New query** → paste `supabase/migrations/20261224000000_init.sql` → **Run**. Then do the same with `supabase/migrations/20261224010000_puzzles.sql`. Together they create every table (profiles, games, ratings, puzzles, challenges, friendships, repertoire, lessons, achievements) with Row Level Security, plus the puzzle functions.
-3. **Project Settings → API Keys**: copy the `anon` `public` key into `VITE_SUPABASE_ANON_KEY` in `.env` (the project URL is already filled in).
+2. **SQL Editor** → **New query** → paste `supabase/migrations/20261224000000_init.sql` → **Run**. Then do the same, in order, with `supabase/migrations/20261224010000_puzzles.sql` and `supabase/migrations/20261224020000_multiplayer.sql`. Together they create every table (profiles, games, ratings, puzzles, challenges, friendships, repertoire, lessons, achievements) with Row Level Security, plus the puzzle functions.
+3. The project URL and publishable key are already in `.env`.
 4. **Authentication → URL Configuration**: add your site URL (e.g. `http://localhost:5173` and your production domain).
 5. Optional: **Authentication → Providers → Google** to turn on Google sign-in.
+
+### Deploy the move server (needed for online play)
+
+Online moves are checked by a small Edge Function. Deploy it once:
+
+**From the dashboard (no tools needed):** Edge Functions → **Deploy a new function** → **Via Editor**. Name it exactly `chess-game`, replace the sample code with everything in `supabase/functions/chess-game/index.ts`, click **Deploy**. Then open the function's **Settings** (Details), turn **off** "Verify JWT" (the function checks the player's token itself), and save.
+
+**Or with the CLI:**
+
+```bash
+npx supabase login
+npx supabase link --project-ref azcgleigmbvjamalrbwu
+npx supabase functions deploy chess-game --no-verify-jwt
+```
 
 ### Import the full puzzle database (optional, recommended)
 
@@ -60,7 +83,6 @@ Static build (`npm run build` → `dist/`). `vercel.json` (Vercel) and `public/_
 
 ## Roadmap
 
-- **Phase 3:** play a friend in real time (Supabase Realtime), clocks, Glicko-2 ratings, moves checked by Edge Functions
 - **Phase 4:** opening trainer with spaced repetition, lessons, matchmaking, achievements and streaks
 - **Phase 5:** friends, leaderboards, tournaments, anti-cheat, more mind games
 

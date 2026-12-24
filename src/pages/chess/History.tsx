@@ -65,7 +65,8 @@ export default function History() {
                 <span className={`rounded px-2 py-1 text-xs font-semibold uppercase ${BADGE[o]}`}>{o}</span>
                 <div>
                   <div className="text-sm font-medium">
-                    {g.user_color === 'w' ? '♔' : '♚'} vs {g.opponent_type === 'ai' ? `Stockfish ${lvl?.name ?? ''}` : 'Opponent'}
+                    {g.user_color === 'w' ? '♔' : '♚'} vs {g.opponent_type === 'ai' ? `Stockfish ${lvl?.name ?? ''}` : (g.opponent_name ?? 'Opponent')}
+                    {g.opponent_type === 'human' && <span className="ml-2 text-xs text-slate-400">{g.time_control ?? 'Unlimited'} · {g.rated ? 'rated' : 'casual'}</span>}
                   </div>
                   <div className="text-xs text-slate-400">
                     {new Date(g.created_at).toLocaleString()} · {g.termination} · {moves} moves

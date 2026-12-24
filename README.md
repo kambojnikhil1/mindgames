@@ -55,6 +55,13 @@ A portal of mind games, built for **learning and improving**, not just playing. 
 
 **After pulling Phase 5:** run `supabase/setup.sql` again in the SQL Editor.
 
+## Phase 6 (themes, kids' modes and one dashboard)
+
+- **Themes:** 10 themes (Midnight, Daylight, Space, Ocean, Candy, Jungle, Sunset, Lemonade, Arcade, Mint), light / dark / auto mode, 10 accent colours, animated backgrounds (aurora, stars, bubbles, floating emoji, retro grid), and switches for animations, sounds and bigger text. Open it with **🎨** in the header. Signed-in players' choices are saved to their account (`profiles.preferences`).
+- **Game styles:** 13 chess boards and team-colour pieces (Pink vs Blue, Fire vs Ice and more); Sudoku with numbers, animals, fruits, space or colours, plus **Tiny 4×4** and **Junior 6×6** for young players; Memory card packs (animals, dinos and sea, food, space, sports) with 3D card flips. Confetti for wins, solved puzzles and finished lessons.
+- **One account, one dashboard** (`/dashboard`): a single sign-in covers every game. The dashboard shows overall and per-game levels and XP, play time per game (active time only), streak, badges and a 14-day chart. Guests get the same dashboard from this device's data.
+- Database: `play_time` table, `add_play_time` and `my_dashboard` RPCs; the streak now also counts Sudoku and Memory.
+
 ### Reviewing fair-play reports
 
 In the Supabase SQL Editor:
@@ -114,12 +121,15 @@ Edit `src/config.ts` → `SUPPORT`. If you add your UPI ID (VPA), e.g. `81939894
 
 ## Deploy
 
-Static build (`npm run build` → `dist/`). `vercel.json` (Vercel) and `public/_redirects` (Netlify) send every route to the app. `.env` already holds the public Supabase settings; you can also set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the host's environment variables.
+**GitHub Pages (set up):** every push to `main` runs `.github/workflows/deploy.yml`, which builds with `BASE_PATH=/<repo>/` and publishes to `https://<user>.github.io/<repo>/`. In the repository go to **Settings → Pages** and set **Source** to **GitHub Actions** (once). Then add the site URL in Supabase under **Authentication → URL Configuration** (Site URL and Redirect URLs) so sign-in links come back to it.
+
+**Other hosts:** static build (`npm run build` → `dist/`). `vercel.json` (Vercel) and `public/_redirects` (Netlify) send every route to the app. `.env` already holds the public Supabase settings; you can also set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the host's environment variables.
 
 ## Roadmap
 
 - ~~Phase 4: opening trainer with spaced repetition, lessons, matchmaking, achievements and streaks~~ ✓
 - ~~Phase 5: friends, leaderboards, tournaments, fair play, Sudoku and Memory~~ ✓
+- ~~Phase 6: themes, kids' modes, one dashboard for all games, GitHub Pages~~ ✓
 - **Next ideas:** Go, in-game chat with friends, Swiss tournaments, automatic engine-similarity checks for reported games, mobile app (PWA)
 
 ## License note

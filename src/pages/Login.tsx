@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { siteUrl } from '../lib/paths'
 
 export default function Login() {
   const { user } = useAuth()
@@ -36,14 +37,14 @@ export default function Login() {
         : await supabase!.auth.signUp({
             email,
             password,
-            options: { data: { username }, emailRedirectTo: window.location.origin + next },
+            options: { data: { username }, emailRedirectTo: siteUrl(next) },
           })
     setBusy(false)
     if (error) setMessage({ type: 'error', text: error.message })
     else if (mode === 'signup') setMessage({ type: 'info', text: 'Check your email to confirm your account.' })
   }
 
-  const google = () => supabase!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + next } })
+  const google = () => supabase!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: siteUrl(next) } })
 
   return (
     <div className="mx-auto max-w-md">

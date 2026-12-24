@@ -24,6 +24,7 @@ import PlayerProfile from './pages/PlayerProfile'
 import Leaderboard from './pages/Leaderboard'
 import Sudoku from './games/sudoku/Sudoku'
 import Memory from './games/memory/Memory'
+import Dashboard from './pages/Dashboard'
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="login" element={<Login />} />
         <Route path="profile" element={<Profile />} />
+        <Route path="dashboard" element={<Dashboard />} />
         <Route path="chess" element={<ChessHome />} />
         <Route path="chess/play" element={<PlayAI />} />
         <Route path="chess/analysis" element={<Analysis />} />

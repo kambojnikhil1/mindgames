@@ -8,7 +8,7 @@ export default function SupportButton({ className = '' }: { className?: string }
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button onClick={() => setOpen(true)} className={`btn border border-pink-500/40 bg-pink-500/10 px-3 py-1.5 text-pink-200 hover:bg-pink-500/20 ${className}`}>
+      <button onClick={() => setOpen(true)} className={`btn border border-pink-500/40 bg-pink-500/10 whitespace-nowrap px-3 py-1.5 text-pink-500 hover:bg-pink-500/20 ${className}`}>
         ❤ Support
       </button>
       {open && createPortal(<SupportDialog onClose={() => setOpen(false)} />, document.body)}
@@ -47,7 +47,7 @@ function SupportDialog({ onClose }: { onClose: () => void }) {
             <h2 className="text-lg font-bold">❤ Support MindGames</h2>
             <p className="text-sm text-slate-400">If this helps you improve, any contribution keeps it growing. Thank you!</p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Close">✕</button>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-50" aria-label="Close">✕</button>
         </div>
 
         <div className="rounded-xl bg-slate-950/60 p-4">

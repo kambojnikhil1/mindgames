@@ -1,29 +1,215 @@
 @import "tailwindcss";
 
+/*
+ * Theme colours. Tailwind's slate (surfaces/text) and emerald (accent) utilities read
+ * these variables, which src/lib/theme.tsx sets for the chosen theme and mode.
+ * Defaults below are the "Midnight" dark theme so the first paint looks right.
+ */
+@theme {
+  --color-slate-50: var(--s-50);
+  --color-slate-100: var(--s-100);
+  --color-slate-200: var(--s-200);
+  --color-slate-300: var(--s-300);
+  --color-slate-400: var(--s-400);
+  --color-slate-500: var(--s-500);
+  --color-slate-600: var(--s-600);
+  --color-slate-700: var(--s-700);
+  --color-slate-800: var(--s-800);
+  --color-slate-900: var(--s-900);
+  --color-slate-950: var(--s-950);
+  --color-emerald-50: var(--a-50);
+  --color-emerald-100: var(--a-100);
+  --color-emerald-200: var(--a-200);
+  --color-emerald-300: var(--a-300);
+  --color-emerald-400: var(--a-400);
+  --color-emerald-500: var(--a-500);
+  --color-emerald-600: var(--a-600);
+  --color-emerald-700: var(--a-700);
+  --color-emerald-800: var(--a-800);
+  --color-emerald-900: var(--a-900);
+  --color-emerald-950: var(--a-950);
+  --font-display: "Baloo 2", "Nunito", Inter, system-ui, sans-serif;
+}
+
 :root {
+  --s-50: oklch(98.4% 0.003 247.858);
+  --s-100: oklch(96.8% 0.007 247.896);
+  --s-200: oklch(92.9% 0.013 255.508);
+  --s-300: oklch(86.9% 0.022 252.894);
+  --s-400: oklch(70.4% 0.04 256.788);
+  --s-500: oklch(55.4% 0.046 257.417);
+  --s-600: oklch(44.6% 0.043 257.281);
+  --s-700: oklch(37.2% 0.044 257.287);
+  --s-800: oklch(27.9% 0.041 260.031);
+  --s-900: oklch(20.8% 0.042 265.755);
+  --s-950: oklch(12.9% 0.042 264.695);
+  --a-50: oklch(97.9% 0.021 166.113);
+  --a-100: oklch(95% 0.052 163.051);
+  --a-200: oklch(90.5% 0.093 164.15);
+  --a-300: oklch(84.5% 0.143 164.978);
+  --a-400: oklch(76.5% 0.177 163.223);
+  --a-500: oklch(69.6% 0.17 162.48);
+  --a-600: oklch(59.6% 0.145 163.225);
+  --a-700: oklch(50.8% 0.118 165.612);
+  --a-800: oklch(43.2% 0.095 166.913);
+  --a-900: oklch(37.8% 0.077 168.94);
+  --a-950: oklch(26.2% 0.051 172.552);
+  --on-accent: oklch(20% 0.03 262);
   color-scheme: dark;
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+
+/* Fixed per-game colours for charts (validated for colour-blind separation). */
+:root { --game-chess: #7b6cf0; --game-sudoku: #d98a0a; --game-memory: #e0529c; }
+[data-mode='light'] { --game-chess: #5b4bd6; --game-sudoku: #c77a05; --game-memory: #c4307e; }
 
 body {
   @apply bg-slate-950 text-slate-100 antialiased;
   margin: 0;
   min-height: 100vh;
+  transition: background-color 0.4s ease, color 0.4s ease;
+}
+
+h1, h2 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
 }
 
 @utility card {
-  @apply rounded-2xl border border-slate-800 bg-slate-900/70 p-5;
+  @apply rounded-2xl border border-slate-800 bg-slate-900/70 p-5 backdrop-blur-sm;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.4s ease;
+}
+/* Cards that are links lift on hover. */
+a.card:hover, button.card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 30px -12px color-mix(in oklab, var(--a-500) 45%, transparent);
 }
 
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+  &:active:not(:disabled) { transform: scale(0.96); }
 }
 @utility btn-primary {
-  @apply btn bg-emerald-500 text-slate-950 hover:bg-emerald-400;
+  @apply btn bg-emerald-500 hover:bg-emerald-400;
+  color: var(--on-accent);
+  box-shadow: 0 6px 18px -8px color-mix(in oklab, var(--a-500) 70%, transparent);
 }
 @utility btn-ghost {
   @apply btn border border-slate-700 bg-slate-800/60 text-slate-100 hover:bg-slate-700;
 }
 @utility input {
   @apply w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-emerald-500;
+}
+
+/* ---------- Page entrance ---------- */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.page-in { animation: page-in 0.35s ease both; }
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-12deg) scale(1.1); }
+  75% { transform: rotate(10deg) scale(1.1); }
+}
+.wiggle:hover { animation: wiggle 0.5s ease; }
+
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.pop { animation: pop 0.35s ease both; }
+
+/* ---------- Animated backgrounds ---------- */
+.bg-fx { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+
+.fx-aurora span {
+  position: absolute; width: 55vmax; height: 55vmax; border-radius: 50%;
+  filter: blur(80px); opacity: 0.22; animation: drift 24s ease-in-out infinite alternate;
+}
+[data-mode='light'] .fx-aurora span { opacity: 0.28; }
+.fx-aurora span:nth-child(1) { background: var(--a-500); top: -20vmax; left: -15vmax; }
+.fx-aurora span:nth-child(2) { background: var(--a-300); bottom: -25vmax; right: -10vmax; animation-delay: -8s; }
+.fx-aurora span:nth-child(3) { background: color-mix(in oklab, var(--a-600), #a855f7 45%); top: 30%; left: 40%; width: 35vmax; height: 35vmax; animation-delay: -16s; }
+@keyframes drift {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(8vmax, 6vmax) scale(1.15); }
+  100% { transform: translate(-6vmax, 10vmax) scale(0.95); }
+}
+
+.fx-stars i {
+  position: absolute; width: 2px; height: 2px; border-radius: 50%; background: var(--s-50);
+  animation: twinkle 3s ease-in-out infinite;
+}
+[data-mode='light'] .fx-stars i { background: var(--a-500); }
+@keyframes twinkle { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.9; } }
+.fx-stars b {
+  position: absolute; top: 10%; left: 70%; width: 120px; height: 2px;
+  background: linear-gradient(90deg, var(--s-50), transparent); border-radius: 2px;
+  transform: rotate(-30deg); opacity: 0; animation: shoot 9s ease-in infinite;
+}
+@keyframes shoot {
+  0%, 85% { opacity: 0; transform: translate(0, 0) rotate(-30deg); }
+  88% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-40vw, 23vw) rotate(-30deg); }
+}
+
+.fx-bubbles i {
+  position: absolute; bottom: -80px; border-radius: 50%;
+  border: 2px solid color-mix(in oklab, var(--a-400) 50%, transparent);
+  background: radial-gradient(circle at 30% 30%, color-mix(in oklab, var(--a-200) 35%, transparent), transparent 60%);
+  animation: rise linear infinite;
+}
+@keyframes rise {
+  from { transform: translateY(0) translateX(0); opacity: 0; }
+  10% { opacity: 0.7; }
+  to { transform: translateY(-115vh) translateX(30px); opacity: 0; }
+}
+
+.fx-floaties i {
+  position: absolute; bottom: -60px; font-style: normal; opacity: 0.35;
+  animation: float-up linear infinite;
+}
+@keyframes float-up {
+  from { transform: translateY(0) rotate(0deg); }
+  to { transform: translateY(-115vh) rotate(360deg); }
+}
+
+.fx-grid {
+  background:
+    linear-gradient(transparent 0 60%, color-mix(in oklab, var(--a-500) 18%, transparent)),
+    repeating-linear-gradient(90deg, color-mix(in oklab, var(--a-500) 22%, transparent) 0 1px, transparent 1px 60px),
+    repeating-linear-gradient(0deg, color-mix(in oklab, var(--a-500) 22%, transparent) 0 1px, transparent 1px 60px);
+  mask-image: linear-gradient(to bottom, transparent, black 70%);
+  transform: perspective(500px) rotateX(55deg) scale(2.2) translateY(20%);
+  transform-origin: bottom;
+  animation: grid-move 4s linear infinite;
+}
+@keyframes grid-move { from { background-position: 0 0, 0 0, 0 0; } to { background-position: 0 0, 0 60px, 0 60px; } }
+
+/* ---------- Celebration confetti ---------- */
+.confetti-piece {
+  position: fixed; top: -12px; width: 10px; height: 14px; z-index: 100; pointer-events: none; border-radius: 2px;
+  animation: confetti-fall 1.8s cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
+}
+@keyframes confetti-fall {
+  to { transform: translate(var(--dx), 105vh) rotate(var(--rot)); opacity: 0.9; }
+}
+
+/* ---------- Memory card flip ---------- */
+.flip-card { perspective: 700px; }
+.flip-inner { position: relative; width: 100%; height: 100%; transition: transform 0.4s cubic-bezier(0.4, 0.2, 0.2, 1); transform-style: preserve-3d; }
+.flip-card.up .flip-inner { transform: rotateY(180deg); }
+.flip-face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 0.75rem; backface-visibility: hidden; }
+.flip-face.front { transform: rotateY(180deg); }
+
+/* Respect "reduce motion" and the in-app animations switch. */
+[data-motion='off'] *, [data-motion='off'] *::before, [data-motion='off'] *::after {
+  animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important;
+}
+[data-motion='off'] .bg-fx > * { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .bg-fx i, .bg-fx b, .bg-fx span, .fx-grid { animation: none !important; }
 }

@@ -1,0 +1,284 @@
+// Site-wide look & feel: light/dark mode, preset themes, accent colours, animated
+// backgrounds, and per-game styles (chess boards and pieces, Sudoku symbols, Memory packs).
+// Colours are applied as CSS variables that Tailwind's slate/emerald utilities read,
+// so every page follows the theme without per-component changes.
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { supabase } from './supabase'
+import { useAuth } from './auth'
+
+// ---------------------------------------------------------------------------
+// Palettes
+// ---------------------------------------------------------------------------
+
+const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] as const
+type Scale = string[] // 11 oklch() strings in STEPS order
+
+const o = (l: number, c: number, h: number) => `oklch(${l}% ${c} ${h})`
+const p = (...v: [number, number, number][]) => v.map(([l, c, h]) => o(l, c, h))
+
+/** Accent palettes (Tailwind's, so they look right next to everything else). */
+export const ACCENTS: Record<string, { label: string; scale: Scale; darkText: boolean }> = {
+  emerald: { label: 'Emerald', darkText: true, scale: p([97.9, 0.021, 166], [95, 0.052, 163], [90.5, 0.093, 164], [84.5, 0.143, 165], [76.5, 0.177, 163], [69.6, 0.17, 162.5], [59.6, 0.145, 163], [50.8, 0.118, 165.6], [43.2, 0.095, 167], [37.8, 0.077, 169], [26.2, 0.051, 172.5]) },
+  sky: { label: 'Sky', darkText: true, scale: p([97.7, 0.013, 236.6], [95.1, 0.026, 236.8], [90.1, 0.058, 230.9], [82.8, 0.111, 230.3], [74.6, 0.16, 232.7], [68.5, 0.169, 237.3], [58.8, 0.158, 242], [50, 0.134, 242.7], [44.3, 0.11, 240.8], [39.1, 0.09, 240.9], [29.3, 0.066, 243.2]) },
+  cyan: { label: 'Cyan', darkText: true, scale: p([98.4, 0.019, 200.9], [95.6, 0.045, 203.4], [91.7, 0.08, 205], [86.5, 0.127, 207], [78.9, 0.154, 211.5], [71.5, 0.143, 215.2], [60.9, 0.126, 221.7], [52, 0.105, 223.1], [45, 0.085, 224.3], [39.8, 0.07, 227.4], [30.2, 0.056, 229.7]) },
+  violet: { label: 'Violet', darkText: false, scale: p([96.9, 0.016, 293.8], [94.3, 0.029, 294.6], [89.4, 0.057, 293.3], [81.1, 0.111, 293.6], [70.2, 0.183, 293.5], [60.6, 0.25, 292.7], [54.1, 0.281, 293], [49.1, 0.27, 292.6], [43.2, 0.232, 292.8], [38, 0.189, 293.7], [28.3, 0.141, 291.1]) },
+  fuchsia: { label: 'Fuchsia', darkText: false, scale: p([97.7, 0.017, 320], [95.2, 0.037, 318.9], [90.3, 0.076, 319.6], [83.3, 0.145, 321.4], [74, 0.238, 322.2], [66.7, 0.295, 322.2], [59.1, 0.293, 322.9], [51.8, 0.253, 324], [45.2, 0.211, 324.6], [40.1, 0.17, 325.6], [29.3, 0.136, 325.7]) },
+  pink: { label: 'Pink', darkText: false, scale: p([97.1, 0.014, 343.2], [94.8, 0.028, 342.3], [89.9, 0.061, 343.2], [82.3, 0.12, 346], [71.8, 0.202, 349.8], [65.6, 0.241, 354.3], [59.2, 0.249, 0.6], [52.5, 0.223, 4], [45.9, 0.187, 3.8], [40.8, 0.153, 2.4], [28.4, 0.109, 3.9]) },
+  rose: { label: 'Rose', darkText: false, scale: p([96.9, 0.015, 12.4], [94.1, 0.03, 12.6], [89.2, 0.058, 10], [81, 0.117, 11.6], [71.2, 0.194, 13.4], [64.5, 0.246, 16.4], [58.6, 0.253, 17.6], [51.4, 0.222, 16.9], [45.5, 0.188, 13.7], [41, 0.159, 10.3], [27.1, 0.105, 12.1]) },
+  orange: { label: 'Orange', darkText: true, scale: p([98, 0.016, 73.7], [95.4, 0.038, 75.2], [90.1, 0.076, 70.7], [83.7, 0.128, 66.3], [75, 0.183, 55.9], [70.5, 0.213, 47.6], [64.6, 0.222, 41.1], [55.3, 0.195, 38.4], [47, 0.157, 37.3], [40.8, 0.123, 38.2], [26.6, 0.079, 36.3]) },
+  amber: { label: 'Amber', darkText: true, scale: p([98.7, 0.022, 95.3], [96.2, 0.059, 95.6], [92.4, 0.12, 95.7], [87.9, 0.169, 91.6], [82.8, 0.189, 84.4], [76.9, 0.188, 70.1], [66.6, 0.179, 58.3], [55.5, 0.163, 49], [47.3, 0.137, 46.2], [41.4, 0.112, 45.9], [27.9, 0.077, 45.6]) },
+  lime: { label: 'Lime', darkText: true, scale: p([98.6, 0.031, 120.8], [96.7, 0.067, 122.3], [93.8, 0.127, 124.3], [89.7, 0.196, 126.7], [84.1, 0.238, 128.9], [76.8, 0.233, 130.9], [64.8, 0.2, 131.7], [53.2, 0.157, 131.6], [45.3, 0.124, 130.9], [40.5, 0.101, 131.1], [27.4, 0.072, 132.1]) },
+}
+
+const RED = p([97.1, 0.013, 17.4], [93.6, 0.032, 17.7], [88.5, 0.062, 18.3], [80.8, 0.114, 19.6], [70.4, 0.191, 22.2], [63.7, 0.237, 25.3], [57.7, 0.245, 27.3], [50.5, 0.213, 27.5], [44.4, 0.177, 26.9], [39.6, 0.141, 25.7], [25.8, 0.092, 26])
+const AMBER = ACCENTS.amber.scale
+
+// Lightness of each surface step. Dark mode matches Tailwind's slate; light mode inverts it
+// (cards become white, text dark) so existing classes keep their meaning.
+const SURFACE_L = {
+  dark: [98.4, 96.8, 92.9, 86.9, 70.4, 55.4, 44.6, 37.2, 27.9, 20.8, 12.9],
+  light: [15, 21, 28, 37, 47, 55, 72, 86, 92.5, 100, 96.6],
+}
+
+function surfaceScale(mode: 'dark' | 'light', hue: number, chroma: number): Scale {
+  return SURFACE_L[mode].map((l) => {
+    // Less colour at the extremes keeps text crisp and whites clean.
+    const c = l > 95 ? chroma * 0.35 : l < 20 ? chroma * 1.1 : chroma
+    return o(l, Number(c.toFixed(3)), hue)
+  })
+}
+
+// In light mode, light accent shades are used for text/tints on dark backgrounds;
+// swap them for their dark counterparts. Mid shades (500-700) stay for buttons.
+const LIGHT_ACCENT_ORDER = [10, 9, 8, 7, 6, 5, 6, 7, 2, 1, 0]
+
+// ---------------------------------------------------------------------------
+// Preferences
+// ---------------------------------------------------------------------------
+
+export type Background = 'none' | 'aurora' | 'stars' | 'bubbles' | 'floaties' | 'grid'
+
+export interface Preset {
+  key: string
+  label: string
+  emoji: string
+  mode: 'dark' | 'light'
+  hue: number
+  chroma: number
+  accent: string
+  background: Background
+  board: string
+  floaties?: string[]
+}
+
+export const PRESETS: Preset[] = [
+  { key: 'midnight', label: 'Midnight', emoji: '🌌', mode: 'dark', hue: 262, chroma: 0.04, accent: 'emerald', background: 'aurora', board: 'classic' },
+  { key: 'daylight', label: 'Daylight', emoji: '☀️', mode: 'light', hue: 250, chroma: 0.02, accent: 'sky', background: 'aurora', board: 'sky' },
+  { key: 'space', label: 'Space', emoji: '🚀', mode: 'dark', hue: 285, chroma: 0.07, accent: 'violet', background: 'stars', board: 'grape' },
+  { key: 'ocean', label: 'Ocean', emoji: '🐠', mode: 'dark', hue: 228, chroma: 0.07, accent: 'cyan', background: 'bubbles', board: 'ocean' },
+  { key: 'candy', label: 'Candy', emoji: '🍭', mode: 'light', hue: 350, chroma: 0.06, accent: 'pink', background: 'floaties', board: 'candy', floaties: ['🍭', '🍬', '🧁', '🍩', '⭐', '💖'] },
+  { key: 'jungle', label: 'Jungle', emoji: '🦁', mode: 'dark', hue: 150, chroma: 0.05, accent: 'lime', background: 'floaties', board: 'mint', floaties: ['🍃', '🦋', '🌿', '🐞', '🌼', '🦜'] },
+  { key: 'sunset', label: 'Sunset', emoji: '🌅', mode: 'dark', hue: 25, chroma: 0.05, accent: 'orange', background: 'aurora', board: 'wood' },
+  { key: 'lemonade', label: 'Lemonade', emoji: '🍋', mode: 'light', hue: 95, chroma: 0.05, accent: 'amber', background: 'bubbles', board: 'sunshine' },
+  { key: 'arcade', label: 'Arcade', emoji: '🕹️', mode: 'dark', hue: 300, chroma: 0.04, accent: 'fuchsia', background: 'grid', board: 'neon' },
+  { key: 'mint', label: 'Mint', emoji: '🌱', mode: 'light', hue: 165, chroma: 0.04, accent: 'emerald', background: 'floaties', board: 'mint', floaties: ['♞', '🧩', '🔢', '🧠', '⭐', '♛'] },
+]
+
+export const BACKGROUNDS: { key: Background; label: string }[] = [
+  { key: 'none', label: 'Plain' },
+  { key: 'aurora', label: 'Aurora' },
+  { key: 'stars', label: 'Stars' },
+  { key: 'bubbles', label: 'Bubbles' },
+  { key: 'floaties', label: 'Floating fun' },
+  { key: 'grid', label: 'Retro grid' },
+]
+
+export const BOARDS: Record<string, { label: string; light: string; dark: string }> = {
+  classic: { label: 'Classic green', light: '#eeeed2', dark: '#769656' },
+  wood: { label: 'Wood', light: '#f0d9b5', dark: '#b58863' },
+  ocean: { label: 'Ocean', light: '#dee6ef', dark: '#5b86a8' },
+  sky: { label: 'Sky', light: '#e0f2fe', dark: '#52a8e0' },
+  candy: { label: 'Candy', light: '#ffe4f1', dark: '#f28cb8' },
+  grape: { label: 'Grape', light: '#ede4ff', dark: '#8b6ee8' },
+  mint: { label: 'Mint', light: '#e3f8ee', dark: '#4fb38a' },
+  sunshine: { label: 'Sunshine', light: '#fff7c2', dark: '#f0b429' },
+  lava: { label: 'Lava', light: '#ffe2cc', dark: '#e2603a' },
+  chocolate: { label: 'Chocolate', light: '#f3dfc6', dark: '#7b4a2d' },
+  ice: { label: 'Ice', light: '#f3f9ff', dark: '#a9c7e3' },
+  neon: { label: 'Neon', light: '#3b2a5c', dark: '#1d1236' },
+  theme: { label: 'Match my theme', light: 'var(--color-emerald-100)', dark: 'var(--color-emerald-600)' },
+}
+
+export const PIECE_SETS: Record<string, { label: string; white: string | null; black: string | null }> = {
+  classic: { label: 'Classic', white: null, black: null },
+  teams: { label: 'Pink vs Blue', white: '#ff8fc7', black: '#2f6fe0' },
+  fire: { label: 'Fire vs Ice', white: '#ffb347', black: '#4fb3e8' },
+  royal: { label: 'Gold vs Purple', white: '#ffd54a', black: '#7b3fe4' },
+  forest: { label: 'Lime vs Forest', white: '#c6f36b', black: '#1f7a4d' },
+  candy: { label: 'Candy', white: '#fff0a8', black: '#e0457b' },
+}
+
+export const SUDOKU_SYMBOLS: Record<string, { label: string; symbols: string[] }> = {
+  numbers: { label: '123 Numbers', symbols: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] },
+  animals: { label: '🐶 Animals', symbols: ['🐶', '🐱', '🐭', '🐰', '🦊', '🐻', '🐼', '🐸', '🐵'] },
+  fruits: { label: '🍎 Fruits', symbols: ['🍎', '🍊', '🍋', '🍉', '🍇', '🍓', '🍒', '🍑', '🥝'] },
+  space: { label: '🚀 Space', symbols: ['🚀', '🌙', '⭐', '🪐', '☄️', '🛸', '🌍', '👽', '☀️'] },
+  colors: { label: '🔴 Colours', symbols: ['🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '🟤', '⚫', '⚪'] },
+}
+
+export const MEMORY_PACKS: Record<string, { label: string; symbols: string[]; back: string }> = {
+  mix: { label: '🎲 Mix', back: '❓', symbols: ['♞', '♛', '🧠', '🎯', '🧩', '⚡', '🔥', '🌙', '⭐', '🍀', '🎲', '🪐', '🦉', '🐙', '🌵', '🍉', '🎈', '🔔', '🚀', '🎵'] },
+  animals: { label: '🐼 Animals', back: '🐾', symbols: ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐔', '🐧', '🦄', '🐙', '🦋'] },
+  dinos: { label: '🦖 Dinos & sea', back: '🥚', symbols: ['🦖', '🦕', '🐊', '🐢', '🦎', '🐍', '🐳', '🐬', '🦈', '🐠', '🐡', '🦀', '🦞', '🦑', '🐙', '🐚', '🪸', '🌋', '🌴', '🥥'] },
+  food: { label: '🍕 Yummy', back: '🍽️', symbols: ['🍕', '🍔', '🍟', '🌭', '🍿', '🧁', '🍩', '🍪', '🍫', '🍦', '🍉', '🍓', '🍌', '🍇', '🍒', '🥕', '🌽', '🥨', '🧀', '🥞'] },
+  space: { label: '🚀 Space', back: '✨', symbols: ['🚀', '🛸', '🌍', '🌙', '⭐', '🌟', '☄️', '🪐', '👽', '🛰️', '🔭', '🌌', '☀️', '🌈', '⚡', '🌠', '👨‍🚀', '🧑‍🚀', '🌑', '💫'] },
+  sports: { label: '⚽ Sports', back: '🏆', symbols: ['⚽', '🏀', '🏈', '⚾', '🎾', '🏐', '🏉', '🎱', '🏓', '🏸', '🥊', '⛳', '🏹', '🛹', '🚴', '🏊', '⛷️', '🏆', '🥇', '🎳'] },
+}
+
+export interface Prefs {
+  preset: string
+  mode: 'dark' | 'light' | 'auto'
+  accent: string
+  background: Background
+  animations: boolean
+  sounds: boolean
+  bigText: boolean
+  board: string
+  pieces: string
+  coords: boolean
+  sudokuSymbols: string
+  memoryPack: string
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  preset: 'midnight',
+  mode: 'dark',
+  accent: 'emerald',
+  background: 'aurora',
+  animations: true,
+  sounds: true,
+  bigText: false,
+  board: 'classic',
+  pieces: 'classic',
+  coords: true,
+  sudokuSymbols: 'numbers',
+  memoryPack: 'mix',
+}
+
+const KEY = 'mindgames.prefs'
+export function loadPrefs(): Prefs {
+  try {
+    return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
+  } catch {
+    return DEFAULT_PREFS
+  }
+}
+
+/** Read the current sound preference outside React (used by sound effects). */
+export const soundsEnabled = () => loadPrefs().sounds
+
+export function presetOf(prefs: Prefs) {
+  return PRESETS.find((x) => x.key === prefs.preset) ?? PRESETS[0]
+}
+
+function resolvedMode(prefs: Prefs): 'dark' | 'light' {
+  if (prefs.mode !== 'auto') return prefs.mode
+  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+}
+
+export function applyTheme(prefs: Prefs) {
+  const root = document.documentElement
+  const preset = presetOf(prefs)
+  const mode = resolvedMode(prefs)
+  const surface = surfaceScale(mode, preset.hue, preset.chroma)
+  const acc = ACCENTS[prefs.accent] ?? ACCENTS.emerald
+  const accent = mode === 'light' ? LIGHT_ACCENT_ORDER.map((i) => acc.scale[i]) : acc.scale
+  STEPS.forEach((s, i) => {
+    root.style.setProperty(`--s-${s}`, surface[i])
+    root.style.setProperty(`--a-${s}`, accent[i])
+  })
+  root.style.setProperty('--on-accent', acc.darkText ? o(20, 0.03, preset.hue) : '#ffffff')
+  // Status colours need darker text shades on light backgrounds.
+  const swap = mode === 'light'
+  root.style.setProperty('--color-red-300', swap ? RED[7] : RED[3])
+  root.style.setProperty('--color-red-400', swap ? RED[6] : RED[4])
+  root.style.setProperty('--color-amber-300', swap ? AMBER[7] : AMBER[3])
+  root.style.setProperty('--color-amber-400', swap ? AMBER[6] : AMBER[4])
+  root.style.colorScheme = mode
+  root.dataset.mode = mode
+  root.dataset.motion = prefs.animations ? 'on' : 'off'
+  root.style.fontSize = prefs.bigText ? '112.5%' : ''
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'light' ? '#ffffff' : '#0b1020')
+}
+
+// ---------------------------------------------------------------------------
+// React context
+// ---------------------------------------------------------------------------
+
+interface ThemeCtx {
+  prefs: Prefs
+  setPrefs: (patch: Partial<Prefs>) => void
+  choosePreset: (key: string) => void
+  mode: 'dark' | 'light'
+}
+
+const Ctx = createContext<ThemeCtx | null>(null)
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const { user, profile } = useAuth()
+  const [prefs, setState] = useState<Prefs>(loadPrefs)
+  const [systemLight, setSystemLight] = useState(() => window.matchMedia?.('(prefers-color-scheme: light)').matches ?? false)
+  const loadedFor = useRef<string | null>(null)
+
+  useEffect(() => {
+    applyTheme(prefs)
+    localStorage.setItem(KEY, JSON.stringify(prefs))
+  }, [prefs, systemLight])
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: light)')
+    if (!mq) return
+    const fn = () => setSystemLight(mq.matches)
+    mq.addEventListener('change', fn)
+    return () => mq.removeEventListener('change', fn)
+  }, [])
+
+  // One login, same look everywhere: load saved preferences from the account.
+  useEffect(() => {
+    if (!user || !profile || loadedFor.current === user.id) return
+    loadedFor.current = user.id
+    const saved = (profile as { preferences?: Partial<Prefs> | null }).preferences
+    if (saved && Object.keys(saved).length) setState((cur) => ({ ...cur, ...saved }))
+  }, [user, profile])
+
+  // Save to the account (debounced) when signed in.
+  useEffect(() => {
+    if (!user || !supabase || loadedFor.current !== user.id) return
+    const t = window.setTimeout(() => {
+      supabase!.from('profiles').update({ preferences: prefs }).eq('id', user.id).then(({ error }) => error && console.warn('Could not save preferences', error.message))
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [prefs, user])
+
+  const value = useMemo<ThemeCtx>(
+    () => ({
+      prefs,
+      mode: prefs.mode === 'auto' ? (systemLight ? 'light' : 'dark') : prefs.mode,
+      setPrefs: (patch) => setState((cur) => ({ ...cur, ...patch })),
+      choosePreset: (key) => {
+        const pr = PRESETS.find((x) => x.key === key)
+        if (!pr) return
+        setState((cur) => ({ ...cur, preset: pr.key, mode: pr.mode, accent: pr.accent, background: pr.background, board: pr.board }))
+      },
+    }),
+    [prefs, systemLight],
+  )
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useTheme() {
+  const c = useContext(Ctx)
+  if (!c) throw new Error('useTheme must be used inside ThemeProvider')
+  return c
+}

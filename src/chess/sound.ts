@@ -1,7 +1,10 @@
 // Tiny synthesized sounds so we don't need audio files.
+import { soundsEnabled } from '../lib/theme'
+
 let ctx: AudioContext | null = null
 
 function beep(freq: number, duration: number, volume = 0.15, type: OscillatorType = 'triangle') {
+  if (!soundsEnabled()) return
   try {
     ctx ??= new AudioContext()
     const osc = ctx.createOscillator()
@@ -26,7 +29,16 @@ export const sounds = {
     beep(440, 0.2)
     setTimeout(() => beep(660, 0.3), 180)
   },
+  win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.22, 0.14), i * 110)),
+  pop: () => beep(760, 0.06, 0.1, 'sine'),
+  match: () => {
+    beep(660, 0.1, 0.12, 'sine')
+    setTimeout(() => beep(990, 0.14, 0.12, 'sine'), 90)
+  },
+  miss: () => beep(220, 0.12, 0.08, 'sine'),
 }
+
+export const playSound = (k: keyof typeof sounds) => sounds[k]()
 
 export function playMoveSound(move: { captured?: string; san: string }) {
   if (move.san.includes('#')) sounds.end()

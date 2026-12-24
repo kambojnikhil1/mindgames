@@ -2,6 +2,7 @@
 import { Chess } from 'chess.js'
 import { supabase } from '../lib/supabase'
 import { logActivity } from '../lib/training'
+import { asset } from '../lib/paths'
 export { STARTERS } from './starters'
 
 // ---------------------------------------------------------------------------
@@ -15,7 +16,7 @@ interface BookData {
 
 let book: Promise<BookData> | null = null
 export function loadBook(): Promise<BookData> {
-  book ??= fetch('/openings.json').then((r) => {
+  book ??= fetch(asset('/openings.json')).then((r) => {
     if (!r.ok) throw new Error('Could not load the opening book')
     return r.json()
   })

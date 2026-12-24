@@ -1,6 +1,7 @@
 // Games between people: challenges, live games, actions. Needs Supabase.
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { siteUrl } from '../lib/paths'
 
 export interface TimeControl {
   label: string
@@ -239,7 +240,7 @@ export function joinPresence(gameId: string, userId: string, onSync: (online: Se
 }
 
 export function challengeUrl(id: string) {
-  return `${window.location.origin}/chess/challenge/${id}`
+  return siteUrl(`/chess/challenge/${id}`)
 }
 
 export function describeTc(c: { time_control: string | null; initial_ms: number | null }) {

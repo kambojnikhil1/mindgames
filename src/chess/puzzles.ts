@@ -3,6 +3,7 @@
 import { supabase } from '../lib/supabase'
 import { DEFAULT_RATING, glicko2, type Rating } from './glicko'
 import { checkAchievements, logActivity } from '../lib/training'
+import { asset } from '../lib/paths'
 
 export interface Puzzle {
   id: string
@@ -115,7 +116,7 @@ const saveLocal = (s: LocalState) => localStorage.setItem(LS_KEY, JSON.stringify
 
 let samplePromise: Promise<Puzzle[]> | null = null
 function loadSample(): Promise<Puzzle[]> {
-  samplePromise ??= fetch('/puzzles/sample.json')
+  samplePromise ??= fetch(asset('/puzzles/sample.json'))
     .then((r) => (r.ok ? r.json() : []))
     .then((rows: [string, string, string, number, string][]) =>
       rows.map(([id, fen, moves, rating, themes]) => ({ id, fen, moves: moves.split(' '), rating, themes: themes ? themes.split(' ') : [], source: 'local' as const })),

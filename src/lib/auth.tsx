@@ -3,6 +3,7 @@ import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
 export interface Profile {
+  preferences?: Record<string, unknown> | null
   id: string
   username: string | null
   avatar_url: string | null

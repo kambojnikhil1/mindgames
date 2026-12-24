@@ -136,6 +136,14 @@ export async function submitScore(userId: string | null, game: 'sudoku' | 'memor
   const prev = JSON.parse(localStorage.getItem(key) ?? 'null') as { timeMs: number; score: number | null } | null
   const better = !prev || (score ?? 0) < (prev.score ?? 0) || ((score ?? 0) === (prev.score ?? 0) && timeMs < prev.timeMs)
   if (better) localStorage.setItem(key, JSON.stringify({ timeMs, score }))
+  // History for the dashboard (guests) and XP.
+  try {
+    const log = JSON.parse(localStorage.getItem('mindgames.scorelog') ?? '[]') as unknown[]
+    log.push({ game, mode, timeMs, score, at: new Date().toISOString() })
+    localStorage.setItem('mindgames.scorelog', JSON.stringify(log.slice(-2000)))
+  } catch {
+    // ignore storage errors
+  }
   if (supabase && userId) {
     const { error } = await supabase.from('game_scores').insert({ user_id: userId, game_key: game, mode, time_ms: Math.max(1000, Math.round(timeMs)), score })
     if (error) console.error(error)

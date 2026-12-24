@@ -104,7 +104,7 @@ export default function TournamentPage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[2fr_3fr]">
       <div className="space-y-4">
-        <Link to="/chess/tournaments" className="text-sm text-slate-400 hover:text-white">← Tournaments</Link>
+        <Link to="/chess/tournaments" className="text-sm text-slate-400 hover:text-slate-50">← Tournaments</Link>
         <div className="card space-y-2">
           <h1 className="text-2xl font-bold">{t.name}</h1>
           <p className="text-slate-400">

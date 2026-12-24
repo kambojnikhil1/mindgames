@@ -1,3 +1,4 @@
+import { asset } from '../lib/paths'
 // Thin wrapper around Stockfish (WASM, lite single-threaded) running in a Web Worker.
 // Jobs run one at a time; each job sends UCI commands and resolves on "bestmove".
 
@@ -31,7 +32,7 @@ export const AI_LEVELS: AiLevel[] = [
   { id: 8, name: 'Maximum', approxElo: '2800+', skill: 20, depth: 22, moveTimeMs: 2000 },
 ]
 
-const ENGINE_URL = '/engine/stockfish-19-lite-single.js'
+const ENGINE_URL = asset('/engine/stockfish-19-lite-single.js')
 
 export class Engine {
   private worker: Worker

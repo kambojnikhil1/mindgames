@@ -7,6 +7,7 @@ import { getEngine } from '../../chess/engine'
 import { playMoveSound, sounds } from '../../chess/sound'
 import { checkAchievements, completeLesson } from '../../lib/training'
 import { useAuth } from '../../lib/auth'
+import { celebrate } from '../../lib/celebrate'
 
 type Status = { tone: 'neutral' | 'good' | 'bad'; text: string }
 
@@ -38,7 +39,8 @@ export default function LessonPlayer() {
       return
     }
     setFinished(true)
-    sounds.end()
+    celebrate()
+    sounds.win()
     const score = Math.max(0, 100 - mistakes * 10)
     await completeLesson(user?.id ?? null, lesson.key, score)
     checkAchievements(user?.id ?? null)
@@ -71,7 +73,7 @@ export default function LessonPlayer() {
     <div>
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <Link to="/chess/lessons" className="text-sm text-slate-400 hover:text-white">← Lessons</Link>
+          <Link to="/chess/lessons" className="text-sm text-slate-400 hover:text-slate-50">← Lessons</Link>
           <h1 className="text-xl font-bold">{lesson.icon} {lesson.title}</h1>
         </div>
         <div className="flex gap-1">

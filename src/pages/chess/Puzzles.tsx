@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import PuzzleSolver from '../../chess/PuzzleSolver'
 import { FILTER_THEMES, nextPuzzle, puzzleStats, recordAttempt, themeName, type AttemptResult, type Puzzle, type PuzzleMode } from '../../chess/puzzles'
 import { useAuth } from '../../lib/auth'
+import { celebrate } from '../../lib/celebrate'
 
 type Mode = Extract<PuzzleMode, 'rated' | 'review' | 'daily'>
 
@@ -50,6 +51,7 @@ export default function Puzzles() {
 
   const onResult = async (solved: boolean, timeMs: number) => {
     if (!puzzle) return
+    if (solved) celebrate(40)
     setSession((s) => ({ solved: s.solved + (solved ? 1 : 0), failed: s.failed + (solved ? 0 : 1), streak: solved ? s.streak + 1 : 0 }))
     try {
       const r = await recordAttempt(userId, puzzle, solved, mode, timeMs)

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { DIFFICULTIES, PEERS, boxOf, colOf, dailySeed, generate, rowOf, type Difficulty, type Grid } from './engine'
+import { DIFFICULTIES, dailySeed, generate, gridSize, shape, type Difficulty, type Grid } from './engine'
+import { SUDOKU_SYMBOLS, useTheme } from '../../lib/theme'
+import { celebrate } from '../../lib/celebrate'
+import { playSound } from '../../chess/sound'
 import { formatTime, localBest, submitScore } from '../../lib/social'
 import { logActivity } from '../../lib/training'
 import { useAuth } from '../../lib/auth'
@@ -27,7 +30,7 @@ const HINT_PENALTY = 30_000
 function newGame(mode: string): SavedGame {
   const difficulty: Difficulty = mode === 'daily' ? 'medium' : (mode as Difficulty)
   const { puzzle, solution, seed } = generate(difficulty, mode === 'daily' ? dailySeed() : undefined)
-  return { mode, difficulty, seed, puzzle, solution, values: puzzle.slice(), notes: new Array(81).fill(0), elapsed: 0, mistakes: 0, hints: 0, done: false }
+  return { mode, difficulty, seed, puzzle, solution, values: puzzle.slice(), notes: new Array(puzzle.length).fill(0), elapsed: 0, mistakes: 0, hints: 0, done: false }
 }
 
 function loadSaved(): SavedGame | null {
@@ -40,6 +43,8 @@ function loadSaved(): SavedGame | null {
 
 export default function Sudoku() {
   const { user } = useAuth()
+  const { prefs, setPrefs } = useTheme()
+  const symbols = (SUDOKU_SYMBOLS[prefs.sudokuSymbols] ?? SUDOKU_SYMBOLS.numbers).symbols
   const [params, setParams] = useSearchParams()
   const [game, setGame] = useState<SavedGame | null>(() => {
     const s = loadSaved()
@@ -105,6 +110,8 @@ export default function Sudoku() {
   const finish = useCallback(
     async (g: SavedGame, ms: number) => {
       logActivity()
+      celebrate()
+      playSound('win')
       const total = ms + g.hints * HINT_PENALTY
       const mode = scoreMode(g)
       const prev = localBest('sudoku', mode)
@@ -128,7 +135,7 @@ export default function Sudoku() {
       notes[i] = 0
       if (values[i] && values[i] !== game.solution[i]) mistakes++
       // Clear this digit from peers' notes.
-      if (values[i]) for (const p of PEERS[i]) notes[p] &= ~(1 << v)
+      if (values[i]) for (const p of shape(gridSize(values)).peers[i]) notes[p] &= ~(1 << v)
     }
     const done = values.every((x, k) => x === game.solution[k])
     const next = { ...game, values, notes, mistakes, done }
@@ -178,13 +185,14 @@ export default function Sudoku() {
       }
       if (e.key === 'n' || e.key === 'N') setNotesMode((m) => !m)
       if (selected === null) return
-      if (/^[1-9]$/.test(e.key)) setCell(selected, Number(e.key))
+      const n = gridSize(game.values)
+      if (/^[1-9]$/.test(e.key) && Number(e.key) <= n) setCell(selected, Number(e.key))
       else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') setCell(selected, 0)
       else if (e.key.startsWith('Arrow')) {
         e.preventDefault()
-        const r = rowOf(selected), c = colOf(selected)
-        const [nr, nc] = e.key === 'ArrowUp' ? [r + 8, c] : e.key === 'ArrowDown' ? [r + 1, c] : e.key === 'ArrowLeft' ? [r, c + 8] : [r, c + 1]
-        setSelected((nr % 9) * 9 + (nc % 9))
+        const r = Math.floor(selected / n), c = selected % n
+        const [nr, nc] = e.key === 'ArrowUp' ? [r + n - 1, c] : e.key === 'ArrowDown' ? [r + 1, c] : e.key === 'ArrowLeft' ? [r, c + n - 1] : [r, c + 1]
+        setSelected((nr % n) * n + (nc % n))
       }
     }
     window.addEventListener('keydown', onKey)
@@ -192,32 +200,74 @@ export default function Sudoku() {
   })
 
   const counts = useMemo(() => {
-    const c = new Array(10).fill(0)
+    const c = new Array(11).fill(0)
     game?.values.forEach((v, i) => v && v === game.solution[i] && c[v]++)
     return c
   }, [game])
 
+  const SymbolPicker = () => (
+    <div className="flex flex-wrap justify-center gap-2">
+      {Object.entries(SUDOKU_SYMBOLS).map(([k, v]) => (
+        <button
+          key={k}
+          onClick={() => setPrefs({ sudokuSymbols: k })}
+          className={`rounded-full border px-3 py-1 text-sm transition ${prefs.sudokuSymbols === k ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300' : 'border-slate-700 text-slate-300 hover:border-slate-500'}`}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  )
+
   if (!game) {
     return (
-      <div className="mx-auto max-w-xl space-y-6">
+      <div className="mx-auto max-w-2xl space-y-6">
         <div className="text-center">
-          <h1 className="text-3xl font-bold">🔢 Sudoku</h1>
-          <p className="text-slate-400">Fill every row, column and 3×3 box with the digits 1 to 9. Every puzzle has exactly one solution.</p>
+          <h1 className="text-4xl font-extrabold">🔢 Sudoku</h1>
+          <p className="text-slate-400">Fill every row, column and box so each symbol appears once. Every puzzle has exactly one solution.</p>
         </div>
-        <button className="card w-full p-5 text-left transition hover:border-emerald-500/60" onClick={() => start('daily')}>
-          <p className="text-lg font-semibold">📅 Daily Sudoku</p>
-          <p className="text-sm text-slate-400">The same medium puzzle for everyone today. {localBest('sudoku', `daily-${dailySeed()}`) ? `Solved in ${formatTime(localBest('sudoku', `daily-${dailySeed()}`)!.timeMs)}` : ''}</p>
-        </button>
-        <div className="grid grid-cols-2 gap-3">
-          {DIFFICULTIES.map((d) => {
-            const best = localBest('sudoku', d.key)
-            return (
-              <button key={d.key} className="card p-4 text-left transition hover:border-emerald-500/60" onClick={() => start(d.key)}>
-                <p className="font-semibold">{d.label}</p>
-                <p className="text-xs text-slate-400">~{d.clues} clues{best ? ` · best ${formatTime(best.timeMs)}` : ''}</p>
-              </button>
-            )
-          })}
+        <div className="card space-y-2 text-center">
+          <p className="text-sm font-semibold text-slate-300">Play with…</p>
+          <SymbolPicker />
+          <p className="text-2xl tracking-widest">{symbols.join(' ')}</p>
+        </div>
+        <div>
+          <h2 className="mb-2 text-lg font-bold">🧒 For young players</h2>
+          <div className="grid grid-cols-2 gap-3">
+            {DIFFICULTIES.filter((d) => d.kid).map((d, idx) => {
+              const best = localBest('sudoku', d.key)
+              return (
+                <button
+                  key={d.key}
+                  className="group relative overflow-hidden rounded-2xl p-5 text-left text-white shadow-lg transition hover:-translate-y-1"
+                  style={{ background: idx ? 'linear-gradient(135deg,#34d399,#0e9f6e)' : 'linear-gradient(135deg,#f472b6,#c026d3)', color: '#fff' }}
+                  onClick={() => start(d.key)}
+                >
+                  <span className="absolute -right-2 -bottom-3 text-6xl opacity-30 transition group-hover:scale-110">{symbols[idx ? 5 : 2]}</span>
+                  <p className="text-xl font-bold">{d.label}</p>
+                  <p className="text-sm text-white/85">{d.size} symbols{best ? ` · best ${formatTime(best.timeMs)}` : ''}</p>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <div>
+          <h2 className="mb-2 text-lg font-bold">🧠 Classic 9×9</h2>
+          <button className="card mb-3 w-full p-5 text-left" onClick={() => start('daily')}>
+            <p className="text-lg font-semibold">📅 Daily Sudoku</p>
+            <p className="text-sm text-slate-400">The same medium puzzle for everyone today. {localBest('sudoku', `daily-${dailySeed()}`) ? `Solved in ${formatTime(localBest('sudoku', `daily-${dailySeed()}`)!.timeMs)}` : ''}</p>
+          </button>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {DIFFICULTIES.filter((d) => !d.kid).map((d) => {
+              const best = localBest('sudoku', d.key)
+              return (
+                <button key={d.key} className="card p-4 text-left" onClick={() => start(d.key)}>
+                  <p className="font-semibold">{d.label}</p>
+                  <p className="text-xs text-slate-400">~{d.clues} clues{best ? ` · best ${formatTime(best.timeMs)}` : ''}</p>
+                </button>
+              )
+            })}
+          </div>
         </div>
         <p className="text-center text-sm">
           <Link to="/leaderboard?board=sudoku" className="text-emerald-400 hover:underline">🏆 Sudoku leaderboard</Link>
@@ -226,6 +276,14 @@ export default function Sudoku() {
     )
   }
 
+  const n = gridSize(game.values)
+  const { br, bc } = shape(n)
+  const rowOf = (i: number) => Math.floor(i / n)
+  const colOf = (i: number) => i % n
+  const boxOf = (i: number) => Math.floor(rowOf(i) / br) * br + Math.floor(colOf(i) / bc)
+  const digits = Array.from({ length: n }, (_, k) => k + 1)
+  const emoji = prefs.sudokuSymbols !== 'numbers'
+  const show = (v: number) => symbols[v - 1]
   const sel = selected !== null ? game.values[selected] : 0
   const modeLabel = game.mode === 'daily' ? 'Daily' : DIFFICULTIES.find((d) => d.key === game.mode)?.label
 
@@ -237,7 +295,8 @@ export default function Sudoku() {
           <span className="font-mono text-lg text-slate-100">{formatTime(elapsed)}</span>
         </div>
         <div className="relative">
-          <div className={`grid aspect-square grid-cols-9 overflow-hidden rounded-lg border-2 border-slate-400 bg-slate-900 ${paused ? 'blur-md' : ''}`} role="grid" aria-label="Sudoku board">
+          <div className={`grid aspect-square overflow-hidden rounded-xl border-2 border-slate-400 bg-slate-900 shadow-xl ${paused ? 'blur-md' : ''}`}
+            style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }} role="grid" aria-label="Sudoku board">
             {game.values.map((v, i) => {
               const given = !!game.puzzle[i]
               const wrong = showErrors && v && v !== game.solution[i]
@@ -249,22 +308,23 @@ export default function Sudoku() {
                 <button
                   key={i}
                   role="gridcell"
-                  aria-label={`Row ${r + 1} column ${c + 1}${v ? `, ${v}` : ', empty'}`}
+                  aria-label={`Row ${r + 1} column ${c + 1}${v ? `, ${show(v)}` : ', empty'}`}
                   onClick={() => setSelected(i)}
                   className={[
-                    'relative flex items-center justify-center text-xl sm:text-2xl',
-                    c % 3 === 2 && c < 8 ? 'border-r-2 border-r-slate-400' : 'border-r border-r-slate-700',
-                    r % 3 === 2 && r < 8 ? 'border-b-2 border-b-slate-400' : 'border-b border-b-slate-700',
+                    'relative flex items-center justify-center transition-colors',
+                    n === 9 ? 'text-xl sm:text-2xl' : n === 6 ? 'text-2xl sm:text-4xl' : 'text-4xl sm:text-6xl',
+                    c % bc === bc - 1 && c < n - 1 ? 'border-r-2 border-r-slate-400' : 'border-r border-r-slate-700',
+                    r % br === br - 1 && r < n - 1 ? 'border-b-2 border-b-slate-400' : 'border-b border-b-slate-700',
                     isSel ? 'bg-emerald-600/50' : same ? 'bg-emerald-500/25' : related ? 'bg-slate-800' : '',
                     given ? 'font-semibold text-slate-100' : wrong ? 'text-red-400' : 'text-emerald-300',
                   ].join(' ')}
                 >
                   {v ? (
-                    v
+                    <span key={v} className={`pop ${emoji && wrong ? 'rounded-full ring-2 ring-red-500' : ''}`}>{show(v)}</span>
                   ) : game.notes[i] ? (
-                    <span className="grid h-full w-full grid-cols-3 p-0.5 text-[9px] leading-none text-slate-400 sm:text-[11px]">
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-                        <span key={n} className="flex items-center justify-center">{game.notes[i] & (1 << n) ? n : ''}</span>
+                    <span className={`grid h-full w-full p-0.5 text-[9px] leading-none text-slate-400 sm:text-[11px] ${n === 4 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                      {digits.map((d) => (
+                        <span key={d} className="flex items-center justify-center">{game.notes[i] & (1 << d) ? show(d) : ''}</span>
                       ))}
                     </span>
                   ) : null}
@@ -298,17 +358,17 @@ export default function Sudoku() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-5 gap-2 md:grid-cols-3">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+            <div className={`grid gap-2 ${n === 4 ? 'grid-cols-5 md:grid-cols-2' : 'grid-cols-5 md:grid-cols-3'}`}>
+              {digits.map((d) => (
                 <button
-                  key={n}
-                  disabled={counts[n] >= 9}
-                  onClick={() => selected !== null && setCell(selected, n)}
-                  className="rounded-lg bg-slate-800 py-3 text-2xl font-semibold hover:bg-slate-700 disabled:opacity-30"
-                  aria-label={`Enter ${n}`}
+                  key={d}
+                  disabled={counts[d] >= n}
+                  onClick={() => selected !== null && setCell(selected, d)}
+                  className="rounded-xl bg-slate-800 py-3 text-2xl font-semibold transition hover:-translate-y-0.5 hover:bg-slate-700 disabled:opacity-30"
+                  aria-label={`Enter ${show(d)}`}
                 >
-                  {n}
-                  <span className="block text-[10px] font-normal text-slate-500">{9 - counts[n]} left</span>
+                  {show(d)}
+                  <span className="block text-[10px] font-normal text-slate-500">{n - counts[d]} left</span>
                 </button>
               ))}
               <button onClick={() => selected !== null && setCell(selected, 0)} className="rounded-lg bg-slate-800 py-3 text-sm hover:bg-slate-700" aria-label="Erase">⌫ Erase</button>
@@ -324,7 +384,8 @@ export default function Sudoku() {
             <label className="flex items-center gap-2 text-sm text-slate-400">
               <input type="checkbox" className="accent-emerald-500" checked={showErrors} onChange={(e) => setShowErrors(e.target.checked)} /> Show mistakes in red
             </label>
-            <p className="text-xs text-slate-500">Keyboard: 1–9 to fill, arrows to move, Backspace to erase, N for notes. Hints add 30 seconds.</p>
+            <SymbolPicker />
+            <p className="text-xs text-slate-500">Keyboard: 1–{n} to fill, arrows to move, Backspace to erase, N for notes. Hints add 30 seconds.</p>
             <button className="text-sm text-slate-500 hover:text-slate-300" onClick={() => confirm('Start a different puzzle? This one will be lost.') && setGame(null)}>
               ← New puzzle
             </button>

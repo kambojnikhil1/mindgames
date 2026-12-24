@@ -4,6 +4,8 @@ import { formatTime, localBest, submitScore } from '../../lib/social'
 import { logActivity } from '../../lib/training'
 import { useAuth } from '../../lib/auth'
 import { sounds } from '../../chess/sound'
+import { MEMORY_PACKS, useTheme } from '../../lib/theme'
+import { celebrate } from '../../lib/celebrate'
 
 const SIZES = [
   { key: '4x4', label: 'Easy', cols: 4, pairs: 8 },
@@ -12,7 +14,6 @@ const SIZES = [
 ] as const
 type SizeKey = (typeof SIZES)[number]['key']
 
-const SYMBOLS = ['♞', '♛', '♜', '♝', '♚', '♟', '🧠', '🎯', '🧩', '⚡', '🔥', '🌙', '⭐', '🍀', '🎲', '🪐', '🦉', '🐙', '🌵', '🍉', '🎈', '🔔', '🚀', '🎵']
 
 interface Card {
   id: number
@@ -20,13 +21,15 @@ interface Card {
   matched: boolean
 }
 
-function deal(pairs: number): Card[] {
-  const pick = [...SYMBOLS].sort(() => Math.random() - 0.5).slice(0, pairs)
+function deal(pairs: number, symbols: string[]): Card[] {
+  const pick = [...symbols].sort(() => Math.random() - 0.5).slice(0, pairs)
   return [...pick, ...pick].sort(() => Math.random() - 0.5).map((symbol, id) => ({ id, symbol, matched: false }))
 }
 
 export default function Memory() {
   const { user } = useAuth()
+  const { prefs, setPrefs } = useTheme()
+  const pack = MEMORY_PACKS[prefs.memoryPack] ?? MEMORY_PACKS.mix
   const [size, setSize] = useState<SizeKey | null>(null)
   const [cards, setCards] = useState<Card[]>([])
   const [open, setOpen] = useState<number[]>([])
@@ -42,7 +45,7 @@ export default function Memory() {
   const start = (k: SizeKey) => {
     const c = SIZES.find((s) => s.key === k)!
     setSize(k)
-    setCards(deal(c.pairs))
+    setCards(deal(c.pairs, pack.symbols))
     setOpen([])
     setMoves(0)
     setStartedAt(null)
@@ -61,7 +64,7 @@ export default function Memory() {
     if (lock.current || cards[i].matched || open.includes(i) || finishedMs !== null) return
     const now = Date.now()
     if (!startedAt) setStartedAt(now)
-    sounds.move()
+    sounds.pop()
     const next = [...open, i]
     setOpen(next)
     if (next.length < 2) return
@@ -71,16 +74,19 @@ export default function Memory() {
       const updated = cards.map((c, k) => (k === a || k === b ? { ...c, matched: true } : c))
       setCards(updated)
       setOpen([])
+      sounds.match()
       if (updated.every((c) => c.matched)) {
         const ms = now - (startedAt ?? now)
         setFinishedMs(ms)
-        sounds.end()
+        sounds.win()
+        celebrate()
         logActivity()
         // Score = moves (fewer is better); ties broken by time.
         submitScore(user?.id ?? null, 'memory', size!, Math.max(1000, ms), moves + 1).then((r) => setBest({ isBest: r.best, prev: r.prev }))
       }
     } else {
       lock.current = true
+      window.setTimeout(() => sounds.miss(), 350)
       window.setTimeout(() => {
         setOpen([])
         lock.current = false
@@ -90,19 +96,36 @@ export default function Memory() {
 
   if (!cfg) {
     return (
-      <div className="mx-auto max-w-xl space-y-6 text-center">
+      <div className="mx-auto max-w-2xl space-y-6 text-center">
         <div>
-          <h1 className="text-3xl font-bold">🧠 Memory</h1>
+          <h1 className="text-4xl font-extrabold">🧠 Memory</h1>
           <p className="text-slate-400">Flip two cards at a time and find all the pairs in as few moves as you can.</p>
         </div>
+        <div className="card space-y-3">
+          <p className="text-sm font-semibold text-slate-300">Choose your cards</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {Object.entries(MEMORY_PACKS).map(([k, v]) => (
+              <button
+                key={k}
+                onClick={() => setPrefs({ memoryPack: k })}
+                className={`rounded-xl border p-2 text-sm transition hover:-translate-y-0.5 ${prefs.memoryPack === k ? 'border-emerald-500 bg-emerald-500/20' : 'border-slate-700'}`}
+              >
+                <span className="block font-semibold">{v.label}</span>
+                <span className="block truncate text-lg">{v.symbols.slice(0, 4).join('')}</span>
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          {SIZES.map((s) => {
+          {SIZES.map((s, idx) => {
             const b = localBest('memory', s.key)
+            const bg = ['linear-gradient(135deg,#34d399,#059669)', 'linear-gradient(135deg,#60a5fa,#4f46e5)', 'linear-gradient(135deg,#f472b6,#be185d)'][idx]
             return (
-              <button key={s.key} className="card p-5 transition hover:border-emerald-500/60" onClick={() => start(s.key)}>
-                <p className="text-lg font-semibold">{s.label}</p>
-                <p className="text-sm text-slate-400">{s.pairs} pairs</p>
-                {b && <p className="mt-1 text-xs text-amber-300">Best: {b.score} moves · {formatTime(b.timeMs)}</p>}
+              <button key={s.key} className="rounded-2xl p-5 text-white shadow-lg transition hover:-translate-y-1" style={{ background: bg, color: '#fff' }} onClick={() => start(s.key)}>
+                <p className="text-3xl">{pack.symbols[idx]}</p>
+                <p className="text-lg font-bold">{s.label}</p>
+                <p className="text-sm text-white/85">{s.pairs} pairs</p>
+                {b && <p className="mt-1 text-xs font-medium text-white">Best: {b.score} moves · {formatTime(b.timeMs)}</p>}
               </button>
             )
           })}
@@ -118,7 +141,7 @@ export default function Memory() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button className="text-sm text-slate-400 hover:text-white" onClick={() => setSize(null)}>← Memory</button>
+        <button className="text-sm text-slate-400 hover:text-slate-50" onClick={() => setSize(null)}>← Memory</button>
         <p className="text-sm text-slate-300">
           {cfg.label} · pairs {found}/{cfg.pairs} · moves <b>{moves}</b> · <span className="font-mono">{formatTime(elapsed)}</span>
         </p>
@@ -132,11 +155,16 @@ export default function Memory() {
               key={c.id}
               onClick={() => flip(i)}
               aria-label={up ? c.symbol : 'Hidden card'}
-              className={`flex aspect-square items-center justify-center rounded-xl text-3xl transition-all duration-200 sm:text-4xl ${
-                c.matched ? 'scale-95 bg-emerald-700/40 opacity-70' : up ? 'bg-slate-200 text-slate-900' : 'bg-gradient-to-br from-emerald-700 to-slate-800 hover:from-emerald-600'
-              }`}
+              className={`flip-card aspect-square ${up ? 'up' : ''} ${c.matched ? 'opacity-80' : ''}`}
             >
-              {up ? c.symbol : <span className="text-lg text-emerald-200/40">?</span>}
+              <span className="flip-inner block">
+                <span className="flip-face back bg-gradient-to-br from-emerald-400 to-emerald-700 text-2xl shadow-md transition hover:brightness-110 sm:text-3xl">
+                  <span className="opacity-70">{pack.back}</span>
+                </span>
+                <span className={`flip-face front text-3xl shadow-md sm:text-5xl ${c.matched ? 'bg-emerald-500/30 ring-2 ring-emerald-400' : 'bg-slate-100'}`} style={c.matched ? undefined : { background: '#fff' }}>
+                  <span className={c.matched ? 'pop' : ''}>{c.symbol}</span>
+                </span>
+              </span>
             </button>
           )
         })}

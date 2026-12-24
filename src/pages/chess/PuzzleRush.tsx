@@ -96,7 +96,7 @@ export default function PuzzleRush() {
           <p className="text-slate-400">Solve as many puzzles as you can in 3 minutes. They get harder as you go. Three mistakes and you’re out.</p>
           {best > 0 && <p className="text-sm">Your best: <span className="font-bold text-emerald-400">{best}</span></p>}
           <button className="btn-primary px-8 py-3 text-base" onClick={start}>Start</button>
-          <div><Link to="/chess/puzzles" className="text-sm text-slate-400 hover:text-white">← Back to puzzles</Link></div>
+          <div><Link to="/chess/puzzles" className="text-sm text-slate-400 hover:text-slate-50">← Back to puzzles</Link></div>
         </div>
       </div>
     )

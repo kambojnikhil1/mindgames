@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Chess, type Square } from 'chess.js'
-import { Chessboard } from 'react-chessboard'
+import { Chessboard, defaultPieces } from 'react-chessboard'
+import { BOARDS, PIECE_SETS, useTheme } from '../lib/theme'
 
 export interface BoardArrow {
   from: string
@@ -34,6 +35,20 @@ export default function Board({ fen, orientation = 'white', movableColor = null,
     setSelected(null)
     setPendingPromo(null)
   }
+
+  const { prefs } = useTheme()
+  const boardColors = BOARDS[prefs.board] ?? BOARDS.classic
+  const pieceSet = PIECE_SETS[prefs.pieces] ?? PIECE_SETS.classic
+  // Team-colour pieces: the standard pieces with a different fill per side.
+  const pieces = useMemo(() => {
+    if (!pieceSet.white && !pieceSet.black) return undefined
+    const out: typeof defaultPieces = {}
+    for (const [key, render] of Object.entries(defaultPieces)) {
+      const fill = key[0] === 'w' ? pieceSet.white : pieceSet.black
+      out[key] = (props) => render({ ...props, fill: fill ?? undefined, svgStyle: { ...props?.svgStyle, filter: 'drop-shadow(0 2px 2px rgba(0,0,0,0.35))' } })
+    }
+    return out
+  }, [pieceSet])
 
   const chess = useMemo(() => new Chess(fen), [fen])
   const turn = chess.turn()
@@ -83,13 +98,13 @@ export default function Board({ fen, orientation = 'white', movableColor = null,
   }
   for (const sq of highlight) squareStyles[sq] = { background: 'rgba(59, 130, 246, 0.55)' }
   if (selected) {
-    squareStyles[selected] = { ...squareStyles[selected], background: 'rgba(16, 185, 129, 0.45)' }
+    squareStyles[selected] = { ...squareStyles[selected], background: 'color-mix(in oklab, var(--a-400) 55%, transparent)' }
     for (const m of legalTargets) {
       squareStyles[m.to] = {
         ...squareStyles[m.to],
         background: m.captured
-          ? 'radial-gradient(circle, transparent 55%, rgba(16,185,129,0.6) 56%)'
-          : 'radial-gradient(circle, rgba(16,185,129,0.6) 22%, transparent 24%)',
+          ? 'radial-gradient(circle, transparent 55%, color-mix(in oklab, var(--a-500) 70%, transparent) 56%)'
+          : 'radial-gradient(circle, color-mix(in oklab, var(--a-500) 70%, transparent) 22%, transparent 24%)',
       }
     }
   }
@@ -108,10 +123,18 @@ export default function Board({ fen, orientation = 'white', movableColor = null,
           onSquareClick: ({ square }) => onSquareClick(square as Square),
           squareStyles,
           arrows: arrows.map((a) => ({ startSquare: a.from, endSquare: a.to, color: a.color ?? 'rgba(16,185,129,0.85)' })),
-          darkSquareStyle: { backgroundColor: '#769656' },
-          lightSquareStyle: { backgroundColor: '#eeeed2' },
+          darkSquareStyle: { backgroundColor: boardColors.dark },
+          lightSquareStyle: { backgroundColor: boardColors.light },
+          darkSquareNotationStyle: { color: boardColors.light, fontWeight: 600 },
+          lightSquareNotationStyle: { color: boardColors.dark, fontWeight: 600 },
+          showNotation: prefs.coords,
+          ...(pieces ? { pieces } : {}),
           animationDurationInMs: 180,
-          boardStyle: { borderRadius: '10px', overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' },
+          boardStyle: {
+            borderRadius: '12px',
+            overflow: 'hidden',
+            boxShadow: '0 14px 36px -10px rgba(0,0,0,0.45), 0 0 0 3px color-mix(in oklab, var(--a-500) 35%, transparent)',
+          },
         }}
       />
       {pendingPromo && (

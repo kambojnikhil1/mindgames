@@ -32,6 +32,6 @@ export const GAMES: GameEntry[] = [
     emoji: '♞',
   },
   { key: 'sudoku', name: 'Sudoku', description: 'Logic puzzles from easy to expert, plus a daily puzzle and leaderboards.', path: '/sudoku', available: true, emoji: '🔢' },
-  { key: 'go', name: 'Go', description: 'The ancient game of territory.', path: '#', available: false, emoji: '⚫' },
   { key: 'memory', name: 'Memory', description: 'Find the pairs in as few moves as you can. Train recall and focus.', path: '/memory', available: true, emoji: '🧠' },
+  { key: 'go', name: 'Go', description: 'The ancient game of territory.', path: '#', available: false, emoji: '⚫' },
 ]

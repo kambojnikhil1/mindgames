@@ -7,6 +7,7 @@ import { Captured, MoveList } from '../../chess/widgets'
 import { playMoveSound, sounds } from '../../chess/sound'
 import { saveGame } from '../../chess/games'
 import { useAuth } from '../../lib/auth'
+import Celebrate from '../../components/Celebrate'
 
 type ColorChoice = 'w' | 'b' | 'random'
 
@@ -270,6 +271,7 @@ function GameView({
       </div>
 
       <div className="space-y-4">
+        <Celebrate when={!!youWon} />
         {result && (
           <div className={`card border-2 ${youWon ? 'border-emerald-500' : result.result === '1/2-1/2' ? 'border-slate-500' : 'border-red-500'}`}>
             <p className="text-xl font-bold">{youWon ? '🎉 You won!' : result.result === '1/2-1/2' ? '🤝 Draw' : 'You lost'}</p>

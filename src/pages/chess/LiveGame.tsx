@@ -7,6 +7,7 @@ import { playMoveSound, sounds } from '../../chess/sound'
 import { useAuth } from '../../lib/auth'
 import { checkAchievements } from '../../lib/training'
 import ReportDialog from '../../components/ReportDialog'
+import Celebrate from '../../components/Celebrate'
 import {
   abortGame,
   acceptChallenge,
@@ -310,6 +311,7 @@ export default function LiveGamePage() {
             </p>
           )}
           {!active && <p className="mt-2 text-lg font-semibold">{resultText()}</p>}
+          <Celebrate when={!active && !!me && game.status === 'finished' && ((game.result === '1-0' && me === 'w') || (game.result === '0-1' && me === 'b'))} />
           {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
         </div>
 

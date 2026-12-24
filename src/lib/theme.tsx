@@ -69,6 +69,10 @@ export interface Preset {
   background: Background
   board: string
   floaties?: string[]
+  /** Extra-colourful look for children. */
+  kids?: boolean
+  /** Distraction-free look for adults: no effects. */
+  calm?: boolean
 }
 
 export const PRESETS: Preset[] = [
@@ -81,6 +85,8 @@ export const PRESETS: Preset[] = [
   { key: 'sunset', label: 'Sunset', emoji: '🌅', mode: 'dark', hue: 25, chroma: 0.05, accent: 'orange', background: 'aurora', board: 'wood' },
   { key: 'lemonade', label: 'Lemonade', emoji: '🍋', mode: 'light', hue: 95, chroma: 0.05, accent: 'amber', background: 'bubbles', board: 'sunshine' },
   { key: 'arcade', label: 'Arcade', emoji: '🕹️', mode: 'dark', hue: 300, chroma: 0.04, accent: 'fuchsia', background: 'grid', board: 'neon' },
+  { key: 'rainbow', label: 'Rainbow Kids', emoji: '🌈', mode: 'light', hue: 300, chroma: 0.05, accent: 'fuchsia', background: 'floaties', board: 'rainbow', floaties: ['🌈', '🦄', '⭐', '🎈', '🍭', '🐻', '🚀', '🌸'], kids: true },
+  { key: 'focus', label: 'Focus', emoji: '🎯', mode: 'dark', hue: 250, chroma: 0, accent: 'sky', background: 'none', board: 'wood', calm: true },
   { key: 'mint', label: 'Mint', emoji: '🌱', mode: 'light', hue: 165, chroma: 0.04, accent: 'emerald', background: 'floaties', board: 'mint', floaties: ['♞', '🧩', '🔢', '🧠', '⭐', '♛'] },
 ]
 
@@ -93,20 +99,116 @@ export const BACKGROUNDS: { key: Background; label: string }[] = [
   { key: 'grid', label: 'Retro grid' },
 ]
 
-export const BOARDS: Record<string, { label: string; light: string; dark: string }> = {
-  classic: { label: 'Classic green', light: '#eeeed2', dark: '#769656' },
-  wood: { label: 'Wood', light: '#f0d9b5', dark: '#b58863' },
-  ocean: { label: 'Ocean', light: '#dee6ef', dark: '#5b86a8' },
-  sky: { label: 'Sky', light: '#e0f2fe', dark: '#52a8e0' },
-  candy: { label: 'Candy', light: '#ffe4f1', dark: '#f28cb8' },
-  grape: { label: 'Grape', light: '#ede4ff', dark: '#8b6ee8' },
-  mint: { label: 'Mint', light: '#e3f8ee', dark: '#4fb38a' },
-  sunshine: { label: 'Sunshine', light: '#fff7c2', dark: '#f0b429' },
-  lava: { label: 'Lava', light: '#ffe2cc', dark: '#e2603a' },
-  chocolate: { label: 'Chocolate', light: '#f3dfc6', dark: '#7b4a2d' },
-  ice: { label: 'Ice', light: '#f3f9ff', dark: '#a9c7e3' },
-  neon: { label: 'Neon', light: '#3b2a5c', dark: '#1d1236' },
-  theme: { label: 'Match my theme', light: 'var(--color-emerald-100)', dark: 'var(--color-emerald-600)' },
+/**
+ * Chess board looks. `light`/`dark` are CSS backgrounds (so they can be textures),
+ * `frame` is the border around the board, `ink` colours the coordinates.
+ */
+export interface BoardLook {
+  label: string
+  group: 'Materials' | 'Colours' | 'Kids'
+  light: string
+  dark: string
+  frame?: string
+  ink?: [string, string]
+  /** CSS animation for squares (e.g. rippling water). */
+  animate?: string
+}
+
+const grain = (a: number, angle: number) => `repeating-linear-gradient(${angle}deg, rgba(70,35,10,${a}) 0 1.5px, transparent 1.5px 6px, rgba(70,35,10,${a / 2}) 6px 7px, transparent 7px 11px)`
+const brushed = 'repeating-linear-gradient(90deg, rgba(255,255,255,0.09) 0 1px, transparent 1px 3px)'
+
+export const BOARDS: Record<string, BoardLook> = {
+  wood: {
+    label: 'Wood',
+    group: 'Materials',
+    light: `${grain(0.07, 97)}, linear-gradient(135deg, #f3dcb2, #ddb47c)`,
+    dark: `${grain(0.16, 83)}, linear-gradient(135deg, #b7814d, #8c5a2e)`,
+    frame: `${grain(0.25, 90)}, linear-gradient(135deg, #5a3419, #3a200e)`,
+    ink: ['#8c5a2e', '#f3dcb2'],
+  },
+  marble: {
+    label: 'Marble',
+    group: 'Materials',
+    light: 'linear-gradient(115deg, transparent 40%, rgba(150,150,160,0.25) 41%, transparent 43%), linear-gradient(35deg, transparent 60%, rgba(150,150,160,0.18) 61%, transparent 63%), linear-gradient(135deg, #fbfbfa, #e7e6e2)',
+    dark: 'linear-gradient(120deg, transparent 35%, rgba(255,255,255,0.18) 36%, transparent 38%), linear-gradient(30deg, transparent 65%, rgba(255,255,255,0.12) 66%, transparent 68%), linear-gradient(135deg, #5f7f74, #3c5a50)',
+    frame: 'linear-gradient(135deg, #d9d7d0, #a9a69c)',
+    ink: ['#3c5a50', '#e7e6e2'],
+  },
+  glass: {
+    label: 'Glass',
+    group: 'Materials',
+    light: 'linear-gradient(135deg, rgba(255,255,255,0.75), rgba(255,255,255,0.4))',
+    dark: 'linear-gradient(135deg, rgba(120,170,235,0.65), rgba(70,110,200,0.45))',
+    frame: 'linear-gradient(135deg, rgba(255,255,255,0.35), rgba(255,255,255,0.08))',
+    ink: ['#3a5fb0', '#ffffff'],
+  },
+  metal: {
+    label: 'Metal',
+    group: 'Materials',
+    light: `${brushed}, linear-gradient(135deg, #e4e7eb, #b3bac2)`,
+    dark: `${brushed}, linear-gradient(135deg, #747c86, #4a5058)`,
+    frame: `${brushed}, linear-gradient(135deg, #3b4047, #1f2226)`,
+    ink: ['#4a5058', '#e4e7eb'],
+  },
+  water: {
+    label: 'Water',
+    group: 'Materials',
+    light: 'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.7), transparent 45%), linear-gradient(160deg, #e3f6ff, #b4e1f5)',
+    dark: 'radial-gradient(circle at 70% 75%, rgba(255,255,255,0.25), transparent 40%), linear-gradient(160deg, #3fa6d6, #1d6696)',
+    frame: 'linear-gradient(160deg, #0f4c75, #0a2f4d)',
+    ink: ['#1d6696', '#e3f6ff'],
+    animate: 'board-water 7s ease-in-out infinite alternate',
+  },
+  stone: {
+    label: 'Stone',
+    group: 'Materials',
+    light: 'radial-gradient(circle at 20% 30%, rgba(0,0,0,0.05) 1px, transparent 2px), radial-gradient(circle at 70% 60%, rgba(0,0,0,0.06) 1px, transparent 2px), linear-gradient(135deg, #d8d3c8, #bdb6a8)',
+    dark: 'radial-gradient(circle at 30% 70%, rgba(255,255,255,0.06) 1px, transparent 2px), radial-gradient(circle at 80% 20%, rgba(0,0,0,0.12) 1px, transparent 2px), linear-gradient(135deg, #7b7466, #5a5449)',
+    frame: 'linear-gradient(135deg, #4a453c, #2e2b25)',
+    ink: ['#5a5449', '#d8d3c8'],
+  },
+  classic: { label: 'Tournament green', group: 'Colours', light: '#eeeed2', dark: '#769656' },
+  brown: { label: 'Brown', group: 'Colours', light: '#f0d9b5', dark: '#b58863' },
+  ocean: { label: 'Ocean', group: 'Colours', light: '#dee6ef', dark: '#5b86a8' },
+  grape: { label: 'Grape', group: 'Colours', light: '#ede4ff', dark: '#8b6ee8' },
+  mint: { label: 'Mint', group: 'Colours', light: '#e3f8ee', dark: '#4fb38a' },
+  chocolate: { label: 'Chocolate', group: 'Colours', light: '#f3dfc6', dark: '#7b4a2d' },
+  ice: { label: 'Ice', group: 'Colours', light: '#f3f9ff', dark: '#a9c7e3' },
+  neon: { label: 'Neon', group: 'Colours', light: '#3b2a5c', dark: '#1d1236', frame: '#0d0820', ink: ['#c084fc', '#c084fc'] },
+  theme: { label: 'Match my theme', group: 'Colours', light: 'var(--color-emerald-100)', dark: 'var(--color-emerald-600)' },
+  rainbow: {
+    label: 'Rainbow',
+    group: 'Kids',
+    light: '#fffdf5',
+    dark: 'linear-gradient(120deg, #ff5f6d, #ffb347, #ffe66d, #4cd964, #34aadc, #a66cff) fixed',
+    frame: 'linear-gradient(120deg, #ff5f6d, #ffb347, #4cd964, #34aadc, #a66cff)',
+    ink: ['#ffffff', '#a66cff'],
+  },
+  candy: { label: 'Candy', group: 'Kids', light: '#ffe4f1', dark: 'linear-gradient(135deg, #f9a8d4, #ec4899)', frame: '#f472b6', ink: ['#ffe4f1', '#db2777'] },
+  sky: { label: 'Sky', group: 'Kids', light: '#e0f2fe', dark: 'linear-gradient(135deg, #7dd3fc, #38bdf8)', frame: '#0ea5e9', ink: ['#e0f2fe', '#0284c7'] },
+  sunshine: { label: 'Sunshine', group: 'Kids', light: '#fff7c2', dark: 'linear-gradient(135deg, #fcd34d, #f59e0b)', frame: '#f59e0b', ink: ['#fff7c2', '#b45309'] },
+  lava: { label: 'Lava', group: 'Kids', light: '#ffe2cc', dark: 'linear-gradient(135deg, #fb923c, #dc2626)', frame: '#7f1d1d', ink: ['#ffe2cc', '#b91c1c'] },
+}
+
+export const PIECE_STYLES: Record<string, { label: string; hint: string }> = {
+  shadow: { label: '2D with shadow', hint: 'Classic flat pieces with a soft shadow' },
+  flat: { label: '2D flat', hint: 'Clean and simple' },
+  '3d': { label: '3D shaded', hint: 'Rounded, lit pieces with depth' },
+  glass: { label: 'Glass', hint: 'See-through crystal pieces' },
+  metal: { label: 'Metal', hint: 'Silver against gold' },
+  wood: { label: 'Wood', hint: 'Maple against walnut' },
+  neon: { label: 'Neon glow', hint: 'Glowing pieces for dark boards' },
+}
+
+/** Board looks for Sudoku and Memory (same materials, simpler surfaces). */
+export const SURFACES: Record<string, { label: string; board: string; cell: string; given: string; line: string; back: string }> = {
+  plain: { label: 'Plain', board: 'var(--s-900)', cell: 'transparent', given: 'var(--s-100)', line: 'var(--s-400)', back: 'linear-gradient(135deg, var(--a-400), var(--a-700))' },
+  wood: { label: 'Wood', board: `${grain(0.08, 95)}, linear-gradient(135deg, #f1d7a8, #d9ad72)`, cell: 'transparent', given: '#4a2a12', line: '#7a4a22', back: `${grain(0.2, 85)}, linear-gradient(135deg, #a8703d, #6e4520)` },
+  glass: { label: 'Glass', board: 'linear-gradient(135deg, rgba(255,255,255,0.22), rgba(255,255,255,0.06))', cell: 'rgba(255,255,255,0.04)', given: 'var(--s-50)', line: 'rgba(255,255,255,0.55)', back: 'linear-gradient(135deg, rgba(255,255,255,0.45), rgba(255,255,255,0.12))' },
+  metal: { label: 'Metal', board: `${brushed}, linear-gradient(135deg, #d6dbe0, #a2aab3)`, cell: 'transparent', given: '#1f2430', line: '#4a5058', back: `${brushed}, linear-gradient(135deg, #8a929c, #4a5058)` },
+  water: { label: 'Water', board: 'radial-gradient(circle at 25% 20%, rgba(255,255,255,0.5), transparent 40%), linear-gradient(160deg, #d6f1fc, #a5d8ef)', cell: 'transparent', given: '#0b3a5c', line: '#2b7fb0', back: 'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.4), transparent 45%), linear-gradient(160deg, #3fa6d6, #1d6696)' },
+  paper: { label: 'Paper', board: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.025) 0 1px, transparent 1px 4px), #fbf8ef', cell: 'transparent', given: '#1f2937', line: '#6b7280', back: 'repeating-linear-gradient(45deg, #e8e1cf 0 6px, #f4efe2 6px 12px)' },
+  rainbow: { label: 'Rainbow', board: 'linear-gradient(135deg, #fff1f2, #fef9c3, #dcfce7, #e0f2fe, #f3e8ff)', cell: 'transparent', given: '#3b0764', line: '#a855f7', back: 'linear-gradient(135deg, #ff5f6d, #ffb347, #4cd964, #34aadc, #a66cff)' },
 }
 
 export const PIECE_SETS: Record<string, { label: string; white: string | null; black: string | null }> = {
@@ -145,9 +247,17 @@ export interface Prefs {
   bigText: boolean
   board: string
   pieces: string
+  pieceStyle: string
+  boardTilt: boolean
   coords: boolean
+  liveCoach: boolean
+  evalBar: boolean
+  coachArrows: boolean
+  threatArrows: boolean
   sudokuSymbols: string
+  sudokuSurface: string
   memoryPack: string
+  memorySurface: string
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -160,9 +270,17 @@ export const DEFAULT_PREFS: Prefs = {
   bigText: false,
   board: 'classic',
   pieces: 'classic',
+  pieceStyle: 'shadow',
+  boardTilt: false,
   coords: true,
+  liveCoach: true,
+  evalBar: true,
+  coachArrows: true,
+  threatArrows: true,
   sudokuSymbols: 'numbers',
+  sudokuSurface: 'plain',
   memoryPack: 'mix',
+  memorySurface: 'plain',
 }
 
 const KEY = 'mindgames.prefs'
@@ -206,6 +324,7 @@ export function applyTheme(prefs: Prefs) {
   root.style.setProperty('--color-amber-400', swap ? AMBER[6] : AMBER[4])
   root.style.colorScheme = mode
   root.dataset.mode = mode
+  root.dataset.preset = preset.key
   root.dataset.motion = prefs.animations ? 'on' : 'off'
   root.style.fontSize = prefs.bigText ? '112.5%' : ''
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'light' ? '#ffffff' : '#0b1020')
@@ -268,7 +387,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       choosePreset: (key) => {
         const pr = PRESETS.find((x) => x.key === key)
         if (!pr) return
-        setState((cur) => ({ ...cur, preset: pr.key, mode: pr.mode, accent: pr.accent, background: pr.background, board: pr.board }))
+        setState((cur) => ({
+          ...cur,
+          preset: pr.key,
+          mode: pr.mode,
+          accent: pr.accent,
+          background: pr.background,
+          board: pr.board,
+          ...(pr.kids ? { pieces: 'teams', pieceStyle: '3d', sudokuSymbols: 'animals', sudokuSurface: 'rainbow', memoryPack: 'animals', memorySurface: 'rainbow', bigText: true, animations: true } : {}),
+          ...(pr.calm ? { pieces: 'classic', pieceStyle: 'shadow', sudokuSymbols: 'numbers', sudokuSurface: 'paper', memorySurface: 'wood', animations: false, bigText: false } : {}),
+        }))
       },
     }),
     [prefs, systemLight],

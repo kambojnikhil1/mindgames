@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DIFFICULTIES, dailySeed, generate, gridSize, shape, type Difficulty, type Grid } from './engine'
-import { SUDOKU_SYMBOLS, useTheme } from '../../lib/theme'
+import { SUDOKU_SYMBOLS, SURFACES, useTheme } from '../../lib/theme'
 import { celebrate } from '../../lib/celebrate'
 import { playSound } from '../../chess/sound'
 import { formatTime, localBest, submitScore } from '../../lib/social'
@@ -284,6 +284,8 @@ export default function Sudoku() {
   const digits = Array.from({ length: n }, (_, k) => k + 1)
   const emoji = prefs.sudokuSymbols !== 'numbers'
   const show = (v: number) => symbols[v - 1]
+  const surf = prefs.sudokuSurface !== 'plain' ? SURFACES[prefs.sudokuSurface] : null
+  const thin = surf ? `color-mix(in oklab, ${surf.line} 40%, transparent)` : undefined
   const sel = selected !== null ? game.values[selected] : 0
   const modeLabel = game.mode === 'daily' ? 'Daily' : DIFFICULTIES.find((d) => d.key === game.mode)?.label
 
@@ -295,8 +297,9 @@ export default function Sudoku() {
           <span className="font-mono text-lg text-slate-100">{formatTime(elapsed)}</span>
         </div>
         <div className="relative">
-          <div className={`grid aspect-square overflow-hidden rounded-xl border-2 border-slate-400 bg-slate-900 shadow-xl ${paused ? 'blur-md' : ''}`}
-            style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }} role="grid" aria-label="Sudoku board">
+          <div className={`grid aspect-square overflow-hidden rounded-xl border-2 shadow-xl ${surf ? 'border-[3px]' : 'border-slate-400 bg-slate-900'} ${paused ? 'blur-md' : ''}`}
+            style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, ...(surf ? { background: surf.board, borderColor: surf.line, backdropFilter: prefs.sudokuSurface === 'glass' ? 'blur(10px)' : undefined } : {}) }}
+            role="grid" aria-label="Sudoku board">
             {game.values.map((v, i) => {
               const given = !!game.puzzle[i]
               const wrong = showErrors && v && v !== game.solution[i]
@@ -310,6 +313,16 @@ export default function Sudoku() {
                   role="gridcell"
                   aria-label={`Row ${r + 1} column ${c + 1}${v ? `, ${show(v)}` : ', empty'}`}
                   onClick={() => setSelected(i)}
+                  style={
+                    surf
+                      ? {
+                          borderRightColor: c % bc === bc - 1 ? surf.line : thin,
+                          borderBottomColor: r % br === br - 1 ? surf.line : thin,
+                          background: isSel ? 'color-mix(in oklab, var(--a-500) 45%, transparent)' : same ? 'color-mix(in oklab, var(--a-500) 25%, transparent)' : related ? 'color-mix(in oklab, var(--a-500) 10%, transparent)' : surf.cell,
+                          color: given ? surf.given : wrong ? '#dc2626' : prefs.sudokuSurface === 'glass' ? 'var(--a-300)' : 'var(--a-700)',
+                        }
+                      : undefined
+                  }
                   className={[
                     'relative flex items-center justify-center transition-colors',
                     n === 9 ? 'text-xl sm:text-2xl' : n === 6 ? 'text-2xl sm:text-4xl' : 'text-4xl sm:text-6xl',

@@ -3,7 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { Chess } from 'chess.js'
 import Board, { type BoardArrow } from '../../chess/Board'
 import { AI_LEVELS, getEngine } from '../../chess/engine'
-import { Captured, MoveList } from '../../chess/widgets'
+import { Captured, EvalBar, MoveBadge, MoveList, WinGraph } from '../../chess/widgets'
+import { useLiveCoach } from '../../chess/coach'
+import { CLASS_STYLE } from '../../chess/analysis'
+import { useTheme } from '../../lib/theme'
 import { playMoveSound, sounds } from '../../chess/sound'
 import { saveGame } from '../../chess/games'
 import { useAuth } from '../../lib/auth'
@@ -133,13 +136,20 @@ function GameView({
   const [threat, setThreat] = useState<BoardArrow | null>(null)
   const [result, setResult] = useState<{ result: '1-0' | '0-1' | '1/2-1/2'; reason: string } | null>(null)
   const [savedId, setSavedId] = useState<string | null>(null)
-  const [viewPly, setViewPly] = useState<number | null>(null) // null = live position
+  const [viewPly, setViewPlyRaw] = useState<number | null>(null) // null = live position
+  const [pinned, setPinned] = useState<number | null>(null) // move the coach keeps explaining while browsing
+  const setViewPly = (p: number | null) => {
+    setPinned(null)
+    setViewPlyRaw(p)
+  }
   const token = useRef(0) // invalidates engine replies after undo / new game
 
   const game = gameRef.current
   const history = useMemo(() => game.history({ verbose: true }), [fen]) // eslint-disable-line react-hooks/exhaustive-deps
-  const lastMove = history.length ? history[history.length - 1] : null
   const userTurn = game.turn() === settings.color && !result
+  const { prefs, setPrefs } = useTheme()
+  const coachOn = prefs.liveCoach
+  const coach = useLiveCoach(history, coachOn)
 
   const finish = (res: '1-0' | '0-1' | '1/2-1/2', reason: string) => {
     setResult({ result: res, reason })
@@ -254,19 +264,43 @@ function GameView({
   const topColor = orientation === 'white' ? 'b' : 'w'
   const bottomColor = orientation === 'white' ? 'w' : 'b'
   const label = (c: 'w' | 'b') => (c === settings.color ? 'You' : `Stockfish · ${level.name} (${level.approxElo})`)
+  // The move being shown and its rating.
+  const shownMove = ply > 0 ? history[ply - 1] : null
+  const shownRating = shownMove && coachOn ? coach.moves[ply - 1] : null
+  // Your last rated move, for the coach card.
+  let myLast = -1
+  for (let i = history.length - 1; i >= 0; i--) if (history[i].color === settings.color && coach.moves[i]) { myLast = i; break }
+  const focusIdx = pinned ?? (viewPly !== null && ply > 0 ? ply - 1 : myLast)
+  const myRating = focusIdx >= 0 ? coach.moves[focusIdx] : null
+  const isBad = !!myRating && ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(myRating.cls)
+  const coachArrows: BoardArrow[] = []
+  if (coachOn && prefs.coachArrows && myRating && isBad) {
+    // Before the move: the better move in green. Right after it: the punishing reply in red.
+    if (viewPly !== null && viewPly === focusIdx && myRating.bestUci) coachArrows.push({ from: myRating.bestUci.slice(0, 2), to: myRating.bestUci.slice(2, 4), color: 'rgba(34,197,94,0.85)' })
+    if (viewPly !== null && viewPly === focusIdx + 1 && myRating.replyUci) coachArrows.push({ from: myRating.replyUci.slice(0, 2), to: myRating.replyUci.slice(2, 4), color: 'rgba(239,68,68,0.8)' })
+  }
+  const shownPoint = coach.points[Math.min(ply, coach.points.length - 1)]
+  const myChance = shownPoint === undefined ? 50 : settings.color === 'w' ? shownPoint : 100 - shownPoint
+  const shownEval = coach.plyEvals[ply]
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,560px)_1fr]">
       <div className="space-y-2">
         <PlayerRow name={label(topColor)} fen={fen} color={topColor} active={!result && game.turn() === topColor} thinking={thinking && topColor !== settings.color} />
-        <Board
-          fen={shownFen}
-          orientation={orientation}
-          movableColor={viewPly === null && userTurn ? settings.color : null}
-          lastMove={viewPly === null && lastMove ? lastMove : null}
-          arrows={viewPly === null ? ([hint, threat].filter(Boolean) as BoardArrow[]) : []}
-          onMove={onMove}
-        />
+        <div className="flex gap-2">
+          {coachOn && prefs.evalBar && <EvalBar evaluation={shownEval ?? undefined} orientation={orientation} />}
+          <div className="min-w-0 flex-1">
+            <Board
+              fen={shownFen}
+              orientation={orientation}
+              movableColor={viewPly === null && userTurn ? settings.color : null}
+              lastMove={shownMove ? { from: shownMove.from, to: shownMove.to } : null}
+              arrows={[...(viewPly === null ? ([hint, prefs.threatArrows ? threat : null].filter(Boolean) as BoardArrow[]) : []), ...coachArrows]}
+              badge={shownMove && shownRating ? { square: shownMove.to, cls: shownRating.cls } : null}
+              onMove={onMove}
+            />
+          </div>
+        </div>
         <PlayerRow name={label(bottomColor)} fen={fen} color={bottomColor} active={!result && game.turn() === bottomColor} thinking={thinking && bottomColor !== settings.color} />
       </div>
 
@@ -290,19 +324,134 @@ function GameView({
           </div>
         )}
 
+        {coachOn ? (
+          <div className="card space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold">🤖 AI coach</h2>
+              <button className="text-xs text-slate-400 hover:text-slate-50" onClick={() => setPrefs({ liveCoach: false })}>Turn off</button>
+            </div>
+            {myRating && focusIdx >= 0 ? (
+              <div key={focusIdx} className="pop space-y-2 rounded-xl bg-slate-950/50 p-3">
+                <div className="flex items-center gap-3">
+                  <MoveBadge cls={myRating.cls} size={34} />
+                  <div className="text-sm">
+                    <p className="font-semibold">
+                      {Math.floor(focusIdx / 2) + 1}
+                      {history[focusIdx].color === 'w' ? '.' : '...'} {history[focusIdx].san} ·{' '}
+                      <span className={CLASS_STYLE[myRating.cls].color}>{CLASS_STYLE[myRating.cls].label}</span>
+                      {history[focusIdx].color !== settings.color && <span className="font-normal text-slate-500"> (Stockfish)</span>}
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Chance to win {Math.round(myRating.winBefore)}% → <b className={myRating.winAfter + 2 < myRating.winBefore ? 'text-red-400' : 'text-emerald-400'}>{Math.round(myRating.winAfter)}%</b>
+                    </p>
+                  </div>
+                </div>
+                <ul className="space-y-1 text-sm text-slate-200">
+                  {myRating.reasons.map((r, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span aria-hidden="true">{i === 0 ? '💬' : '💡'}</span>
+                      <span>{r}</span>
+                    </li>
+                  ))}
+                </ul>
+                {myRating.line.length > 0 && !history[focusIdx].san.includes('#') && (
+                  <p className="text-xs text-slate-400">
+                    Expected next: <span className="font-mono text-slate-300">{myRating.line.join(' ')}</span>
+                  </p>
+                )}
+                {isBad && (
+                  <div className="flex flex-wrap gap-2">
+                    {myRating.bestSan && (
+                      <button
+                        className={`btn-ghost px-2 py-1 text-xs ${viewPly === focusIdx ? 'border-emerald-500' : ''}`}
+                        onClick={() => {
+                          setViewPlyRaw(focusIdx)
+                          setPinned(focusIdx)
+                        }}
+                      >
+                        🟢 Show better move
+                      </button>
+                    )}
+                    {myRating.replyUci && (
+                      <button
+                        className={`btn-ghost px-2 py-1 text-xs ${viewPly === focusIdx + 1 ? 'border-red-400' : ''}`}
+                        onClick={() => {
+                          setViewPlyRaw(focusIdx + 1 >= history.length ? history.length : focusIdx + 1)
+                          setPinned(focusIdx)
+                        }}
+                      >
+                        🔴 Show what it allows
+                      </button>
+                    )}
+                    {viewPly !== null && (
+                      <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setViewPly(null)}>Back to game</button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-400">
+                {coach.pending && history.length ? 'Thinking about your move…' : 'Make a move and I’ll review it: what it does, what it allows, and whether there was something better. Click any move in the list to review it.'}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+              <label className="flex items-center gap-1.5">
+                <input type="checkbox" className="accent-emerald-500" checked={prefs.coachArrows} onChange={(e) => setPrefs({ coachArrows: e.target.checked })} /> Better-move arrows
+              </label>
+              {settings.practice && (
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" className="accent-emerald-500" checked={prefs.threatArrows} onChange={(e) => setPrefs({ threatArrows: e.target.checked })} /> Threat arrows
+                </label>
+              )}
+              <label className="flex items-center gap-1.5">
+                <input type="checkbox" className="accent-emerald-500" checked={prefs.evalBar} onChange={(e) => setPrefs({ evalBar: e.target.checked })} /> Eval bar
+              </label>
+            </div>
+            <div>
+              <div className="mb-1 flex justify-between text-xs font-semibold">
+                <span>You {Math.round(myChance)}%</span>
+                <span className="text-slate-400">chance to win</span>
+                <span>{Math.round(100 - myChance)}% Stockfish</span>
+              </div>
+              <div className="flex h-3 overflow-hidden rounded-full bg-slate-800">
+                <div className="h-full bg-gradient-to-r from-emerald-400 to-emerald-600 transition-all duration-500" style={{ width: `${myChance}%` }} />
+              </div>
+            </div>
+            {coach.points.length > 1 && (
+              <WinGraph
+                points={coach.points}
+                classes={coach.moves.map((m) => m?.cls)}
+                sans={history.map((m) => m.san)}
+                current={ply}
+                onSelect={(p) => setViewPly(p >= history.length ? null : p)}
+                names={settings.color === 'w' ? ['You', 'Stockfish'] : ['Stockfish', 'You']}
+                height={90}
+                header={false}
+              />
+            )}
+          </div>
+        ) : (
+          <button className="btn-ghost w-full" onClick={() => setPrefs({ liveCoach: true })}>🧑‍🏫 Turn on the live coach (rates every move)</button>
+        )}
+
         <div className="card space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Moves</h2>
             {settings.practice && <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300">Practice mode</span>}
           </div>
-          <MoveList sans={history.map((m) => m.san)} current={ply} onSelect={(p) => setViewPly(p === history.length ? null : p)} />
+          <MoveList sans={history.map((m) => m.san)} current={ply} onSelect={(p) => setViewPly(p === history.length ? null : p)} classes={coachOn ? coach.moves.map((m) => m?.cls) : undefined} />
           <div className="flex gap-1">
             <button className="btn-ghost flex-1" onClick={() => setViewPly(0)} disabled={ply === 0}>⏮</button>
             <button className="btn-ghost flex-1" onClick={() => setViewPly(Math.max(0, ply - 1))} disabled={ply === 0}>◀</button>
             <button className="btn-ghost flex-1" onClick={() => setViewPly(ply + 1 >= history.length ? null : ply + 1)} disabled={viewPly === null}>▶</button>
             <button className="btn-ghost flex-1" onClick={() => setViewPly(null)} disabled={viewPly === null}>⏭</button>
           </div>
-          {threat && <p className="text-xs text-red-300">⚠ Red arrow: what your opponent threatens.</p>}
+          {threat && prefs.threatArrows && <p className="text-xs text-red-300">⚠ Red arrow: what your opponent threatens.</p>}
+          {settings.practice && !coachOn && (
+            <label className="flex items-center gap-1.5 text-xs text-slate-400">
+              <input type="checkbox" className="accent-emerald-500" checked={prefs.threatArrows} onChange={(e) => setPrefs({ threatArrows: e.target.checked })} /> Show threat arrows
+            </label>
+          )}
         </div>
 
         <div className="card flex flex-wrap gap-2">

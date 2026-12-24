@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { isSupabaseConfigured } from '../lib/supabase'
@@ -7,7 +8,8 @@ import AchievementToast from './AchievementToast'
 import SocialPresence from './SocialPresence'
 import ThemePanel from './ThemePanel'
 import BackgroundFx from './BackgroundFx'
-import { usePlayTimeTracker } from '../lib/playtime'
+import { gameOfPath, usePlayTimeTracker } from '../lib/playtime'
+import FullscreenBar from './FullscreenBar'
 
 const LINKS = [
   ['/dashboard', '📊 Dashboard'],
@@ -34,6 +36,8 @@ export default function Layout() {
   const { user, profile, signOut } = useAuth()
   const location = useLocation()
   usePlayTimeTracker(location.pathname)
+  const stage = useRef<HTMLDivElement>(null)
+  const isGame = !!gameOfPath(location.pathname)
   const inChess = location.pathname.startsWith('/chess')
   const navClass = ({ isActive }: { isActive: boolean }) =>
     `whitespace-nowrap rounded-full px-3 py-1.5 text-sm transition ${isActive ? 'bg-emerald-500/20 font-semibold text-emerald-300' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-50'}`
@@ -93,8 +97,11 @@ export default function Layout() {
         )}
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
-        <div key={location.pathname} className="page-in">
-          <Outlet />
+        <div ref={stage} className="game-stage">
+          <div key={location.pathname} className="page-in">
+            <Outlet />
+          </div>
+          {isGame && <FullscreenBar target={stage} />}
         </div>
         <AchievementToast />
         <SocialPresence />

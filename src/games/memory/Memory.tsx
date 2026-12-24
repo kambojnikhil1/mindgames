@@ -4,7 +4,7 @@ import { formatTime, localBest, submitScore } from '../../lib/social'
 import { logActivity } from '../../lib/training'
 import { useAuth } from '../../lib/auth'
 import { sounds } from '../../chess/sound'
-import { MEMORY_PACKS, useTheme } from '../../lib/theme'
+import { MEMORY_PACKS, SURFACES, useTheme } from '../../lib/theme'
 import { celebrate } from '../../lib/celebrate'
 
 const SIZES = [
@@ -158,10 +158,13 @@ export default function Memory() {
               className={`flip-card aspect-square ${up ? 'up' : ''} ${c.matched ? 'opacity-80' : ''}`}
             >
               <span className="flip-inner block">
-                <span className="flip-face back bg-gradient-to-br from-emerald-400 to-emerald-700 text-2xl shadow-md transition hover:brightness-110 sm:text-3xl">
+                <span
+                  className="flip-face back text-2xl shadow-md transition hover:brightness-110 sm:text-3xl"
+                  style={{ background: (SURFACES[prefs.memorySurface] ?? SURFACES.plain).back, border: '2px solid rgba(255,255,255,0.25)' }}
+                >
                   <span className="opacity-70">{pack.back}</span>
                 </span>
-                <span className={`flip-face front text-3xl shadow-md sm:text-5xl ${c.matched ? 'bg-emerald-500/30 ring-2 ring-emerald-400' : 'bg-slate-100'}`} style={c.matched ? undefined : { background: '#fff' }}>
+                <span className={`flip-face front text-3xl shadow-md sm:text-5xl ${c.matched ? 'bg-emerald-500/30 ring-2 ring-emerald-400' : 'bg-slate-100'}`} style={c.matched ? undefined : { background: '#fff', color: '#111827' }}>
                   <span className={c.matched ? 'pop' : ''}>{c.symbol}</span>
                 </span>
               </span>

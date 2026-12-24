@@ -189,6 +189,29 @@ a.card:hover, button.card:hover {
 }
 @keyframes grid-move { from { background-position: 0 0, 0 0, 0 0; } to { background-position: 0 0, 0 60px, 0 60px; } }
 
+/* Rippling water squares on the chess board. */
+@keyframes board-water {
+  from { background-position: 0% 0%; }
+  to { background-position: 100% 100%; }
+}
+
+/* ---------- Full screen ---------- */
+.game-stage:fullscreen {
+  background: var(--s-950);
+  overflow: auto;
+  padding: 2rem 1.5rem;
+}
+.game-stage:fullscreen .hide-in-fullscreen { display: none; }
+
+/* Rainbow Kids theme: a gently moving rainbow behind everything. */
+[data-preset='rainbow'] body {
+  background: linear-gradient(120deg, #ffe4ef, #fff6d6, #e3fbe3, #dff3ff, #f0e4ff, #ffe4ef);
+  background-size: 400% 400%;
+  animation: rainbow-shift 30s ease infinite;
+}
+@keyframes rainbow-shift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+[data-preset='rainbow'] .card { border-width: 2px; border-color: color-mix(in oklab, var(--a-400) 35%, transparent); }
+
 /* ---------- Celebration confetti ---------- */
 .confetti-piece {
   position: fixed; top: -12px; width: 10px; height: 14px; z-index: 100; pointer-events: none; border-radius: 2px;

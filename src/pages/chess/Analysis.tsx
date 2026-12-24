@@ -3,8 +3,10 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { Chess } from 'chess.js'
 import Board from '../../chess/Board'
 import { getEngine, type EngineEval } from '../../chess/engine'
-import { analyzeGame, CLASS_STYLE, formatEval, type GameAnalysis, type MoveClass } from '../../chess/analysis'
-import { EvalBar, EvalGraph, MoveList } from '../../chess/widgets'
+import { analyzeGame, CLASS_STYLE, MOVE_CLASSES, formatEval, type GameAnalysis } from '../../chess/analysis'
+import { loadBook } from '../../chess/openings'
+import { explainAnalyzed } from '../../chess/coach'
+import { EvalBar, EvalGraph, MoveBadge, MoveList } from '../../chess/widgets'
 import { getGame, saveAccuracy } from '../../chess/games'
 
 const DEPTH = 12
@@ -83,10 +85,13 @@ function AnalysisView({ pgn, gameId, defaultOrientation }: { pgn: string; gameId
   useEffect(() => {
     if (started.current) return
     started.current = true
-    analyzeGame(pgn, getEngine(), { depth: DEPTH, onProgress: (d, t) => setProgress(d / t) }).then((a) => {
-      setAnalysis(a)
-      if (gameId) saveAccuracy(gameId, a.accuracy.w, a.accuracy.b)
-    })
+    loadBook()
+      .catch(() => null)
+      .then((book) => analyzeGame(pgn, getEngine(), { depth: DEPTH, book, onProgress: (d, t) => setProgress(d / t) }))
+      .then((a) => {
+        setAnalysis(a)
+        if (gameId) saveAccuracy(gameId, a.accuracy.w, a.accuracy.b)
+      })
   }, [pgn, gameId])
 
   // Keyboard navigation
@@ -107,7 +112,7 @@ function AnalysisView({ pgn, gameId, defaultOrientation }: { pgn: string; gameId
   const arrows = []
   if (showBest && nextBest?.bestUci) arrows.push({ from: nextBest.bestUci.slice(0, 2), to: nextBest.bestUci.slice(2, 4) })
 
-  const keyMoments = analysis?.moves.filter((m) => m.classification === 'blunder' || m.classification === 'mistake') ?? []
+  const keyMoments = analysis?.moves.filter((m) => ['blunder', 'mistake', 'miss', 'brilliant', 'great'].includes(m.classification)) ?? []
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,600px)_1fr]">
@@ -121,7 +126,13 @@ function AnalysisView({ pgn, gameId, defaultOrientation }: { pgn: string; gameId
         <div className="flex gap-2">
           <EvalBar evaluation={currentEval} orientation={orientation} />
           <div className="flex-1">
-            <Board fen={fens[ply]} orientation={orientation} arrows={arrows} lastMove={move ? { from: move.uci.slice(0, 2), to: move.uci.slice(2, 4) } : null} />
+            <Board
+              fen={fens[ply]}
+              orientation={orientation}
+              arrows={arrows}
+              lastMove={move ? { from: move.uci.slice(0, 2), to: move.uci.slice(2, 4) } : null}
+              badge={move ? { square: move.uci.slice(2, 4), cls: move.classification } : null}
+            />
           </div>
         </div>
         <div className="flex gap-1">
@@ -130,7 +141,7 @@ function AnalysisView({ pgn, gameId, defaultOrientation }: { pgn: string; gameId
           <button className="btn-ghost flex-1" onClick={() => setPly(Math.min(sans.length, ply + 1))}>▶</button>
           <button className="btn-ghost flex-1" onClick={() => setPly(sans.length)}>⏭</button>
         </div>
-        {analysis && <EvalGraph moves={analysis.moves} current={ply} onSelect={setPly} />}
+        {analysis && <EvalGraph moves={analysis.moves} current={ply} onSelect={setPly} names={[headers.White ?? 'White', headers.Black ?? 'Black']} />}
       </div>
 
       <div className="space-y-4">
@@ -155,11 +166,14 @@ function AnalysisView({ pgn, gameId, defaultOrientation }: { pgn: string; gameId
             </div>
             <table className="w-full text-sm">
               <tbody>
-                {(Object.keys(CLASS_STYLE) as MoveClass[]).map((k) => (
+                {MOVE_CLASSES.map((k) => (
                   <tr key={k}>
                     <td className="py-0.5 text-center">{analysis.counts.w[k]}</td>
-                    <td className={`py-0.5 text-center ${CLASS_STYLE[k].color}`}>
-                      {CLASS_STYLE[k].symbol} {CLASS_STYLE[k].label}
+                    <td className="py-0.5">
+                      <span className="flex items-center justify-center gap-2">
+                        <MoveBadge cls={k} size={18} />
+                        <span className={CLASS_STYLE[k].color}>{CLASS_STYLE[k].label}</span>
+                      </span>
                     </td>
                     <td className="py-0.5 text-center">{analysis.counts.b[k]}</td>
                   </tr>
@@ -176,10 +190,11 @@ function AnalysisView({ pgn, gameId, defaultOrientation }: { pgn: string; gameId
                 {Math.ceil(move.ply / 2)}
                 {move.color === 'w' ? '.' : '...'} {move.san}
               </span>{' '}
-              <span className={CLASS_STYLE[move.classification].color}>is {CLASS_STYLE[move.classification].label.toLowerCase()}</span>
+              <MoveBadge cls={move.classification} size={18} />{' '}
+              <span className={CLASS_STYLE[move.classification].color}>{CLASS_STYLE[move.classification].praise}</span>
               <span className="text-slate-400"> · eval {formatEval(move.evalAfter)}</span>
             </p>
-            {move.classification !== 'best' && move.bestSan && (
+            {!['best', 'brilliant', 'great', 'book'].includes(move.classification) && move.bestSan && move.bestUci !== move.uci && (
               <p className="mt-1 text-sm text-slate-300">
                 Best was <span className="font-mono font-semibold text-emerald-400">{move.bestSan}</span> ({formatEval(move.evalBefore)})
                 <button className="ml-2 text-xs text-emerald-400 underline" onClick={() => setPly(move.ply - 1)}>
@@ -187,6 +202,14 @@ function AnalysisView({ pgn, gameId, defaultOrientation }: { pgn: string; gameId
                 </button>
               </p>
             )}
+            <ul className="mt-2 space-y-1 text-sm text-slate-200">
+              {explainAnalyzed(move).map((r, i) => (
+                <li key={i} className="flex gap-2">
+                  <span aria-hidden="true">{i === 0 ? '💬' : '💡'}</span>
+                  <span>{r}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
@@ -207,8 +230,9 @@ function AnalysisView({ pgn, gameId, defaultOrientation }: { pgn: string; gameId
             <div className="flex flex-wrap gap-2">
               {keyMoments.map((m) => (
                 <button key={m.ply} onClick={() => setPly(m.ply)} className={`btn-ghost px-2 py-1 font-mono text-xs ${CLASS_STYLE[m.classification].color}`}>
+                  <MoveBadge cls={m.classification} size={16} />
                   {Math.ceil(m.ply / 2)}
-                  {m.color === 'w' ? '.' : '...'} {m.san} {CLASS_STYLE[m.classification].symbol}
+                  {m.color === 'w' ? '.' : '...'} {m.san}
                 </button>
               ))}
             </div>

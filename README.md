@@ -62,6 +62,15 @@ A portal of mind games, built for **learning and improving**, not just playing. 
 - **One account, one dashboard** (`/dashboard`): a single sign-in covers every game. The dashboard shows overall and per-game levels and XP, play time per game (active time only), streak, badges and a 14-day chart. Guests get the same dashboard from this device's data.
 - Database: `play_time` table, `add_play_time` and `my_dashboard` RPCs; the streak now also counts Sudoku and Memory.
 
+## Phase 7 (AI coach, materials and a livelier portal)
+
+- **AI coach vs the computer:** every move gets a rating (Brilliant !!, Great !, Best ★, Excellent, Good, Book, Inaccuracy ?!, Mistake ?, Missed win, Blunder ??) shown as a badge on the board, with a plain-language explanation (what the move does, what it allows, what was better), the expected continuation, buttons to show the better move (green arrow) and the punishing reply (red arrow), a live chance-to-win bar and graph, and an evaluation bar. It runs on a second Stockfish so the opponent is never slowed down, and it never appears in online games. The after-game review uses the same ratings and explanations.
+- **Settings page** (`/settings`): General (mode, themes, accent, background, animations, sounds, text size) and a tab per game. Switches for coach arrows, threat arrows in practice, eval bar, coordinates and a tilted 3D board.
+- **Materials:** chess boards in wood, marble, glass, metal, water (animated) and stone, plus colour and kids' boards; pieces in 2D, 3D shaded, glass, metal (silver vs gold), wood (maple vs walnut) or neon. Sudoku boards and Memory card backs in plain, wood, glass, metal, water, paper or rainbow.
+- **Themes:** 🌈 Rainbow Kids (extra colourful, bigger text, animal symbols) and 🎯 Focus (calm, no effects).
+- **Full screen** on every game page, with settings available inside full screen.
+- **Home page:** a board replaying Morphy’s Opera Game, a Sudoku filling itself in, Memory cards flipping, live portal stats (`portal_stats()` RPC: players, online now, games, puzzles, lessons, hours) and a “Why play mind games?” section.
+
 ### Reviewing fair-play reports
 
 In the Supabase SQL Editor:
@@ -130,6 +139,7 @@ Edit `src/config.ts` → `SUPPORT`. If you add your UPI ID (VPA), e.g. `81939894
 - ~~Phase 4: opening trainer with spaced repetition, lessons, matchmaking, achievements and streaks~~ ✓
 - ~~Phase 5: friends, leaderboards, tournaments, fair play, Sudoku and Memory~~ ✓
 - ~~Phase 6: themes, kids' modes, one dashboard for all games, GitHub Pages~~ ✓
+- ~~Phase 7: AI coach, board materials and 3D pieces, settings page, full screen, live home page~~ ✓
 - **Next ideas:** Go, in-game chat with friends, Swiss tournaments, automatic engine-similarity checks for reported games, mobile app (PWA)
 
 ## License note

@@ -286,13 +286,13 @@ const remoteStore = {
 // Public API: picks the store based on sign-in state
 // ---------------------------------------------------------------------------
 
-const useRemote = (userId: string | null) => Boolean(supabase && userId)
+const isRemote = (userId: string | null) => Boolean(supabase && userId)
 
 export async function nextPuzzle(
   userId: string | null,
   opts: { theme?: string; min?: number; max?: number; exclude?: string[]; mode: PuzzleMode },
 ): Promise<Puzzle | null> {
-  if (useRemote(userId)) {
+  if (isRemote(userId)) {
     const p = await remoteStore.next(opts).catch(() => null)
     // Reviews only come from the DB; for other modes fall back to the bundled
     // sample if the puzzles table hasn't been imported yet.
@@ -302,11 +302,11 @@ export async function nextPuzzle(
 }
 
 export function recordAttempt(userId: string | null, p: Puzzle, solved: boolean, mode: PuzzleMode, timeMs: number) {
-  return useRemote(userId) && p.source === 'remote' ? remoteStore.record(p, solved, mode, timeMs) : localStore.record(p, solved, mode)
+  return isRemote(userId) && p.source === 'remote' ? remoteStore.record(p, solved, mode, timeMs) : localStore.record(p, solved, mode)
 }
 
 export function puzzleStats(userId: string | null) {
-  return useRemote(userId) ? remoteStore.stats(userId!) : localStore.stats()
+  return isRemote(userId) ? remoteStore.stats(userId!) : localStore.stats()
 }
 
 /** Theme list available for filtering (all known themes; remote DB has them all). */

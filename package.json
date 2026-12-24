@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "validate:lessons": "node --experimental-strip-types scripts/validate-lessons.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

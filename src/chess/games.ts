@@ -1,5 +1,6 @@
 // Save and load finished chess games: Supabase when signed in, localStorage otherwise.
 import { supabase } from '../lib/supabase'
+import { checkAchievements, logActivity } from '../lib/training'
 
 export interface SavedGame {
   id: string
@@ -75,7 +76,10 @@ export async function saveGame(
       })
       .select('id')
       .single()
-    if (!error && data) return data.id as string
+    if (!error && data) {
+      checkAchievements(userId)
+      return data.id as string
+    }
     console.error('Saving to Supabase failed, keeping locally', error)
   }
   const id = `local-${crypto.randomUUID()}`
@@ -83,6 +87,8 @@ export async function saveGame(
     { ...game, id, created_at: new Date().toISOString(), accuracy_white: null, accuracy_black: null },
     ...readLocal(),
   ])
+  logActivity()
+  checkAchievements(null)
   return id
 }
 
@@ -115,7 +121,10 @@ export async function getGame(id: string): Promise<SavedGame | null> {
 export async function saveAccuracy(id: string, w: number, b: number) {
   if (id.startsWith('local-')) {
     writeLocal(readLocal().map((g) => (g.id === id ? { ...g, accuracy_white: w, accuracy_black: b } : g)))
+    checkAchievements(null)
     return
   }
   await supabase?.from('games').update({ accuracy_white: w, accuracy_black: b }).eq('id', id)
+  const { data: session } = (await supabase?.auth.getSession()) ?? { data: null }
+  if (session?.session) checkAchievements(session.session.user.id)
 }

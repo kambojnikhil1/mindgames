@@ -13,6 +13,10 @@ import Progress from './pages/chess/Progress'
 import Online from './pages/chess/Online'
 import ChallengePage from './pages/chess/ChallengePage'
 import LiveGamePage from './pages/chess/LiveGame'
+import Lessons from './pages/chess/Lessons'
+import LessonPlayer from './pages/chess/LessonPlayer'
+import Openings from './pages/chess/Openings'
+import Achievements from './pages/chess/Achievements'
 
 export default function App() {
   return (
@@ -31,6 +35,10 @@ export default function App() {
         <Route path="chess/online" element={<Online />} />
         <Route path="chess/challenge/:id" element={<ChallengePage />} />
         <Route path="chess/game/:id" element={<LiveGamePage />} />
+        <Route path="chess/lessons" element={<Lessons />} />
+        <Route path="chess/lessons/*" element={<LessonPlayer />} />
+        <Route path="chess/openings" element={<Openings />} />
+        <Route path="chess/achievements" element={<Achievements />} />
         <Route
           path="*"
           element={

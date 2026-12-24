@@ -225,3 +225,30 @@ export function describeTc(c: { time_control: string | null; initial_ms: number 
   if (c.initial_ms === null) return 'Unlimited'
   return c.time_control ?? `${c.initial_ms / 60000} min`
 }
+
+// ---------------------------------------------------------------------------
+// Matchmaking (quick pairing)
+// ---------------------------------------------------------------------------
+
+export type MatchResult = { game_id: string } | { waiting: true; range: number; rating: number }
+
+/** Join or stay in the queue; call every ~2 seconds until it returns a game_id. */
+export async function findMatch(tc: TimeControl, rated: boolean): Promise<MatchResult> {
+  const { data, error } = await supabase!.rpc('find_match', { p_initial_ms: tc.initialMs, p_increment_ms: tc.incrementMs, p_rated: rated })
+  if (error) throw error
+  return data as MatchResult
+}
+
+export async function leaveQueue() {
+  await supabase?.rpc('leave_queue')
+}
+
+export async function queueCounts(): Promise<Record<string, number>> {
+  const { data } = (await supabase?.rpc('queue_counts')) ?? { data: null }
+  const out: Record<string, number> = {}
+  for (const r of (data ?? []) as { initial_ms: number | null; increment_ms: number; players: number }[]) {
+    const tc = TIME_CONTROLS.find((t) => t.initialMs === r.initial_ms && t.incrementMs === r.increment_ms)
+    if (tc) out[tc.label] = Number(r.players)
+  }
+  return out
+}

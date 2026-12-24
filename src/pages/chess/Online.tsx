@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 import { isSupabaseConfigured } from '../../lib/supabase'
@@ -8,7 +8,10 @@ import {
   createChallenge,
   describeTc,
   displayName,
+  findMatch,
+  leaveQueue,
   listOpenChallenges,
+  queueCounts,
   myActiveGames,
   watch,
   type Challenge,
@@ -25,6 +28,33 @@ export default function Online() {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<Challenge[]>([])
   const [active, setActive] = useState<LiveGame[]>([])
+  const [searching, setSearching] = useState<{ since: number; range: number; rating: number } | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const searchRef = useRef(false)
+
+  // Players searching per time control, refreshed every 5 seconds.
+  useEffect(() => {
+    if (!isSupabaseConfigured) return
+    const load = () => queueCounts().then(setCounts).catch(() => {})
+    load()
+    const t = window.setInterval(load, 5000)
+    return () => clearInterval(t)
+  }, [])
+
+  // Leave the queue if the page is closed mid-search.
+  useEffect(
+    () => () => {
+      if (searchRef.current) leaveQueue()
+    },
+    [],
+  )
+
+  useEffect(() => {
+    if (!searching) return
+    const t = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [searching])
 
   useEffect(() => {
     if (!isSupabaseConfigured || loading) return
@@ -64,6 +94,38 @@ export default function Online() {
     }
   }
 
+  const quickPair = async () => {
+    if (!user) return
+    setError(null)
+    localStorage.setItem('mindgames.chess.tc', tc)
+    const isRated = rated && selected.initialMs !== null
+    searchRef.current = true
+    setSearching({ since: Date.now(), range: 100, rating: 0 })
+    while (searchRef.current) {
+      try {
+        const r = await findMatch(selected, isRated)
+        if ('game_id' in r) {
+          searchRef.current = false
+          navigate(`/chess/game/${r.game_id}`)
+          return
+        }
+        setSearching((s) => (s ? { ...s, range: r.range, rating: r.rating } : s))
+      } catch (e) {
+        searchRef.current = false
+        setSearching(null)
+        setError((e as Error).message)
+        return
+      }
+      await new Promise((res) => setTimeout(res, 2000))
+    }
+  }
+
+  const cancelSearch = async () => {
+    searchRef.current = false
+    setSearching(null)
+    await leaveQueue()
+  }
+
   const join = async (c: Challenge) => {
     try {
       const gid = await acceptChallenge(c.id)
@@ -82,7 +144,7 @@ export default function Online() {
       <div className="space-y-4">
         <div>
           <h1 className="text-2xl font-bold">Play online</h1>
-          <p className="text-slate-400">Create a game and send the link to a friend, or join someone’s open game.</p>
+          <p className="text-slate-400">Get paired instantly, send a game link to a friend, or join someone’s open game.</p>
         </div>
 
         {active.length > 0 && (
@@ -118,6 +180,7 @@ export default function Online() {
                       className={`rounded-lg border px-3 py-1.5 text-sm transition ${tc === t.label ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-700 hover:border-slate-500'}`}
                     >
                       {t.label}
+                      {counts[t.label] ? <span className="ml-1 text-xs text-emerald-400" title="Players searching now">●{counts[t.label]}</span> : null}
                     </button>
                   ))}
                 </div>
@@ -157,9 +220,27 @@ export default function Online() {
             </span>
           </label>
           {error && <p className="text-sm text-red-400">{error}</p>}
-          <button className="btn-primary w-full py-3 text-base" onClick={create} disabled={busy}>
-            {busy ? 'Creating…' : '🔗 Create game link'}
-          </button>
+          {searching ? (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-4 text-center">
+              <p className="animate-pulse font-semibold">⚡ Looking for an opponent… {Math.max(0, Math.floor((now - searching.since) / 1000))}s</p>
+              <p className="mt-1 text-sm text-slate-400">
+                {selected.label} · {rated && selected.initialMs !== null ? 'Rated' : 'Casual'}
+                {searching.rating ? ` · rating ${searching.rating} ±${searching.range}` : ''}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">The rating range widens the longer you wait. Keep this page open.</p>
+              <button className="btn-ghost mt-3" onClick={cancelSearch}>Cancel</button>
+            </div>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button className="btn-primary py-3 text-base" onClick={quickPair} disabled={busy}>
+                ⚡ Quick pairing
+              </button>
+              <button className="btn-ghost py-3 text-base" onClick={create} disabled={busy}>
+                {busy ? 'Creating…' : '🔗 Create game link'}
+              </button>
+            </div>
+          )}
+          <p className="text-xs text-slate-500">Quick pairing matches you with someone near your rating (colors are random). A game link lets you invite a friend or choose your color.</p>
         </div>
       </div>
 

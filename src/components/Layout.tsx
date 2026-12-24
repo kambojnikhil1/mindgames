@@ -3,6 +3,7 @@ import { useAuth } from '../lib/auth'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { SITE_NAME } from '../config'
 import SupportButton from './SupportButton'
+import AchievementToast from './AchievementToast'
 
 export default function Layout() {
   const { user, profile, signOut } = useAuth()
@@ -21,8 +22,9 @@ export default function Layout() {
               <NavLink to="/chess" end className={navClass}>Chess</NavLink>
               <NavLink to="/chess/online" className={navClass}>Play online</NavLink>
               <NavLink to="/chess/puzzles" className={navClass}>Puzzles</NavLink>
+              <NavLink to="/chess/lessons" className={navClass}>Lessons</NavLink>
+              <NavLink to="/chess/openings" className={navClass}>Openings</NavLink>
               <NavLink to="/chess/progress" className={navClass}>Progress</NavLink>
-              <NavLink to="/chess/history" className={navClass}>My games</NavLink>
             </nav>
           </div>
           <div className="flex items-center gap-2">
@@ -43,12 +45,15 @@ export default function Layout() {
           <NavLink to="/chess" end className={navClass}>Chess</NavLink>
           <NavLink to="/chess/online" className={navClass}>Online</NavLink>
           <NavLink to="/chess/puzzles" className={navClass}>Puzzles</NavLink>
+          <NavLink to="/chess/lessons" className={navClass}>Lessons</NavLink>
+          <NavLink to="/chess/openings" className={navClass}>Openings</NavLink>
           <NavLink to="/chess/progress" className={navClass}>Progress</NavLink>
           <NavLink to="/chess/history" className={navClass}>Games</NavLink>
         </nav>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         <Outlet />
+        <AchievementToast />
       </main>
       <footer className="border-t border-slate-800 py-6 text-center text-xs text-slate-500">
         <div className="flex flex-wrap items-center justify-center gap-3">

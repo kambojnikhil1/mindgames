@@ -2,6 +2,7 @@
 // on the server), and a bundled sample + localStorage for guests.
 import { supabase } from '../lib/supabase'
 import { DEFAULT_RATING, glicko2, type Rating } from './glicko'
+import { checkAchievements, logActivity } from '../lib/training'
 
 export interface Puzzle {
   id: string
@@ -301,8 +302,11 @@ export async function nextPuzzle(
   return localStore.next(opts)
 }
 
-export function recordAttempt(userId: string | null, p: Puzzle, solved: boolean, mode: PuzzleMode, timeMs: number) {
-  return isRemote(userId) && p.source === 'remote' ? remoteStore.record(p, solved, mode, timeMs) : localStore.record(p, solved, mode)
+export async function recordAttempt(userId: string | null, p: Puzzle, solved: boolean, mode: PuzzleMode, timeMs: number) {
+  const r = await (isRemote(userId) && p.source === 'remote' ? remoteStore.record(p, solved, mode, timeMs) : localStore.record(p, solved, mode))
+  logActivity()
+  checkAchievements(userId)
+  return r
 }
 
 export function puzzleStats(userId: string | null) {

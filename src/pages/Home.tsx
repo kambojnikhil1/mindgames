@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { GAMES } from '../config'
 import { useAuth } from '../lib/auth'
+import TodayCard from '../components/TodayCard'
 
 export default function Home() {
   const { user, profile } = useAuth()
@@ -19,6 +20,8 @@ export default function Home() {
           <Link to="/chess/puzzles" className="btn-ghost px-5 py-3 text-base">🧩 Train tactics</Link>
         </div>
       </section>
+
+      <TodayCard />
 
       <h2 className="mb-4 text-xl font-semibold">Games</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -7,8 +7,10 @@ const MODES = [
   { to: '/chess/puzzles', title: 'Puzzles', desc: 'Tactics trainer with 40+ themes, a puzzle rating, and review of missed puzzles.', icon: '🧩', ready: true },
   { to: '/chess/puzzles/rush', title: 'Puzzle Rush', desc: '3 minutes, rising difficulty, three strikes. How far can you get?', icon: '⚡', ready: true },
   { to: '/chess/progress', title: 'My progress', desc: 'Rating graph, streak, strongest and weakest themes, and what to train next.', icon: '📈', ready: true },
-  { to: '/chess/online', title: 'Play online', desc: 'Challenge a friend with a link or join an open game. Live clocks and ratings.', icon: '⚔️', ready: true },
-  { to: '#', title: 'Openings & lessons', desc: 'Repertoire builder, drills and structured lessons.', icon: '🎓', ready: false },
+  { to: '/chess/online', title: 'Play online', desc: 'Quick pairing near your rating, or challenge a friend with a link. Live clocks and ratings.', icon: '⚔️', ready: true },
+  { to: '/chess/lessons', title: 'Lessons', desc: 'Interactive path from how the pieces move to rook endgames.', icon: '🎓', ready: true },
+  { to: '/chess/openings', title: 'Opening trainer', desc: 'Explore the opening book, build a repertoire and drill it with spaced repetition.', icon: '📖', ready: true },
+  { to: '/chess/achievements', title: 'Achievements', desc: 'Badges and your daily training streak.', icon: '🏆', ready: true },
 ]
 
 export default function ChessHome() {

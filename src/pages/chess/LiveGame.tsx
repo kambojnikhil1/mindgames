@@ -5,6 +5,7 @@ import Board from '../../chess/Board'
 import { Captured, MoveList } from '../../chess/widgets'
 import { playMoveSound, sounds } from '../../chess/sound'
 import { useAuth } from '../../lib/auth'
+import { checkAchievements } from '../../lib/training'
 import {
   abortGame,
   acceptChallenge,
@@ -98,7 +99,10 @@ export default function LiveGamePage() {
       // Our own move already played a sound when we made it.
       if (last && last.color !== me) playMoveSound(last)
     }
-    if (prevStatus.current === 'active' && game.status !== 'active') sounds.end()
+    if (prevStatus.current === 'active' && game.status !== 'active') {
+      sounds.end()
+      if (me && user) checkAchievements(user.id)
+    }
     prevPly.current = game.ply
     prevStatus.current = game.status
   }, [game]) // eslint-disable-line react-hooks/exhaustive-deps

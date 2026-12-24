@@ -10,6 +10,9 @@ const MODES = [
   { to: '/chess/online', title: 'Play online', desc: 'Quick pairing near your rating, or challenge a friend with a link. Live clocks and ratings.', icon: '⚔️', ready: true },
   { to: '/chess/lessons', title: 'Lessons', desc: 'Interactive path from how the pieces move to rook endgames.', icon: '🎓', ready: true },
   { to: '/chess/openings', title: 'Opening trainer', desc: 'Explore the opening book, build a repertoire and drill it with spaced repetition.', icon: '📖', ready: true },
+  { to: '/chess/tournaments', title: 'Tournaments', desc: 'Arena tournaments every day: join any time, get paired instantly, climb the standings.', icon: '🏟️', ready: true },
+  { to: '/leaderboard', title: 'Leaderboards', desc: 'Top players in every time control, puzzles, Sudoku and Memory.', icon: '🥇', ready: true },
+  { to: '/friends', title: 'Friends', desc: 'Add friends, see who is online, challenge them or watch their games.', icon: '👥', ready: true },
   { to: '/chess/achievements', title: 'Achievements', desc: 'Badges and your daily training streak.', icon: '🏆', ready: true },
 ]
 

@@ -48,6 +48,7 @@ export interface Challenge {
 
 export interface LiveGame {
   id: string
+  tournament_id?: string | null
   status: 'waiting' | 'active' | 'finished' | 'aborted'
   white_id: string
   black_id: string
@@ -91,11 +92,18 @@ const CHALLENGE_SELECT = '*, challenger:profiles!challenges_challenger_id_fkey(i
 
 const errMsg = (e: { message?: string } | null) => e?.message?.replace(/^.*?ERROR:\s*/, '') ?? 'Something went wrong'
 
-export async function createChallenge(userId: string, tc: TimeControl, color: 'w' | 'b' | 'random', rated: boolean): Promise<string> {
+export async function createChallenge(
+  userId: string,
+  tc: TimeControl,
+  color: 'w' | 'b' | 'random',
+  rated: boolean,
+  opponentId: string | null = null,
+): Promise<string> {
   const { data, error } = await db()
     .from('challenges')
     .insert({
       challenger_id: userId,
+      opponent_id: opponentId,
       color,
       rated: rated && tc.initialMs !== null,
       time_control: tc.label,
@@ -122,6 +130,19 @@ export async function listOpenChallenges(): Promise<Challenge[]> {
     .gt('expires_at', new Date().toISOString())
     .order('created_at', { ascending: false })
     .limit(30)
+  return (data as Challenge[]) ?? []
+}
+
+/** Direct challenges sent to this user that are still open. */
+export async function incomingChallenges(userId: string): Promise<Challenge[]> {
+  const { data } = await db()
+    .from('challenges')
+    .select(CHALLENGE_SELECT)
+    .eq('status', 'open')
+    .eq('opponent_id', userId)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(10)
   return (data as Challenge[]) ?? []
 }
 
@@ -189,7 +210,7 @@ export async function sendMove(gameId: string, uci: string, ply: number): Promis
 /** Watch one table with a filter; returns an unsubscribe function. */
 export function watch(
   name: string,
-  table: 'games' | 'challenges',
+  table: 'games' | 'challenges' | 'tournament_players',
   filter: string | undefined,
   onChange: (row: Record<string, unknown>, event: string) => void,
 ): () => void {

@@ -4,7 +4,7 @@ A portal of mind games, built for **learning and improving**, not just playing. 
 
 **Stack:** React + TypeScript + Vite · Tailwind CSS · chess.js · react-chessboard · Stockfish 19 (WASM, runs in the browser) · Supabase (auth + Postgres + Realtime)
 
-## What works now (Phase 1)
+## Phase 1 (play and review)
 
 - **Portal shell:** home page, game catalog, sign in / sign up (email + Google), profile, and a ❤ **Support** button (UPI / WhatsApp / Telegram) in the header and footer
 - **Play vs Computer:** 8 strength levels (~400 to 2800+), choose a color, **practice mode** (undo, hints, red arrow for the opponent's threat), click or drag to move, promotion picker, sounds, captured pieces, browse earlier moves
@@ -41,6 +41,30 @@ A portal of mind games, built for **learning and improving**, not just playing. 
 - Guests get all of this in the browser; signing in saves it to their account
 
 **After pulling Phase 4:** run `supabase/setup.sql` again in the SQL Editor (it's safe to re-run). It adds the matchmaking queue, achievements, streaks and drill history.
+
+## Phase 5 (community and more mind games)
+
+- **Friends:** search players by username, send and accept requests, see who is online and what they are rating, challenge a friend directly, or watch their live game. Direct challenges pop up wherever the player is on the site
+- **Public profiles** (`/u/username`): ratings for every time control, win/draw/loss record, recent games with a Review link, achievements, and buttons to challenge, add or report
+- **Spectating:** anyone can watch live games between people
+- **Leaderboards:** bullet, blitz, rapid, classical and puzzle ratings (established players only: 5+ games, 20+ for puzzles, settled rating), with a friends-only view, plus Sudoku and Memory boards
+- **Arena tournaments:** join any time while one runs and get paired as soon as your game ends. Win 2, draw 1, loss 0, double points on a winning streak, live standings. The site runs a **Daily Blitz Arena** (3+2, 8 pm India time), a daily **Bullet Blast** (1+0) and a **Sunday Rapid Arena** (10+0). Signed-in players can create their own and share the link
+- **Fair play:** report a player from a game or their profile (engine use, sandbagging, abuse). When 3 different players report the same account for engine use within 30 days, it is put on hold: hidden from leaderboards and kept out of rated tournaments until reviewed. Moves are already validated on the server, and clocks are kept by the server
+- **Sudoku:** generated puzzles with exactly one solution in four levels, a daily puzzle that is the same for everyone, notes, undo, hints (+30 s), mistake highlighting, keyboard controls, auto-pause, saved progress, and leaderboards
+- **Memory:** a pair-matching game in three sizes, scored by moves and then time, with leaderboards
+
+**After pulling Phase 5:** run `supabase/setup.sql` again in the SQL Editor.
+
+### Reviewing fair-play reports
+
+In the Supabase SQL Editor:
+
+```sql
+select * from fair_play_review;                                                       -- accounts with open reports
+update profiles set fair_play_hold = false where username = 'someone';                -- clear a hold
+update reports set status = 'dismissed' where reported_id = (select id from profiles where username = 'someone');
+update profiles set fair_play_hold = true where username = 'cheater';                 -- put an account on hold yourself
+```
 
 ## Run locally
 
@@ -95,7 +119,8 @@ Static build (`npm run build` → `dist/`). `vercel.json` (Vercel) and `public/_
 ## Roadmap
 
 - ~~Phase 4: opening trainer with spaced repetition, lessons, matchmaking, achievements and streaks~~ ✓
-- **Phase 5:** friends, leaderboards, tournaments, anti-cheat, more mind games
+- ~~Phase 5: friends, leaderboards, tournaments, fair play, Sudoku and Memory~~ ✓
+- **Next ideas:** Go, in-game chat with friends, Swiss tournaments, automatic engine-similarity checks for reported games, mobile app (PWA)
 
 ## License note
 

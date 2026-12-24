@@ -6,6 +6,7 @@ import { Captured, MoveList } from '../../chess/widgets'
 import { playMoveSound, sounds } from '../../chess/sound'
 import { useAuth } from '../../lib/auth'
 import { checkAchievements } from '../../lib/training'
+import ReportDialog from '../../components/ReportDialog'
 import {
   abortGame,
   acceptChallenge,
@@ -53,6 +54,8 @@ export default function LiveGamePage() {
   const [orientation, setOrientation] = useState<'white' | 'black' | null>(null)
   const [viewPly, setViewPly] = useState<number | null>(null)
   const [rematch, setRematch] = useState<{ incoming?: string; outgoing?: string } | null>(null)
+  const [arenaReturn, setArenaReturn] = useState<number | null>(null)
+  const [reporting, setReporting] = useState(false)
   const prevPly = useRef<number | null>(null)
   const prevStatus = useRef<string | null>(null)
 
@@ -102,10 +105,23 @@ export default function LiveGamePage() {
     if (prevStatus.current === 'active' && game.status !== 'active') {
       sounds.end()
       if (me && user) checkAchievements(user.id)
+      // Arena: head back for the next pairing automatically.
+      if (me && game.tournament_id && game.status === 'finished') setArenaReturn(Date.now() + 5000)
     }
     prevPly.current = game.ply
     prevStatus.current = game.status
   }, [game]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Arena games: return to the tournament for the next pairing.
+  useEffect(() => {
+    if (!arenaReturn || !game?.tournament_id) return
+    const tid = game.tournament_id
+    const t = setInterval(() => {
+      setNow(Date.now())
+      if (Date.now() >= arenaReturn) navigate(`/chess/tournaments/${tid}`)
+    }, 250)
+    return () => clearInterval(t)
+  }, [arenaReturn, game?.tournament_id, navigate])
 
   // Rematch offers
   useEffect(() => {
@@ -363,7 +379,12 @@ export default function LiveGamePage() {
               {game.status === 'finished' && (
                 <button className="btn-primary" onClick={() => navigate(`/chess/analysis?id=${game.id}`, { state: { pgn: game.pgn } })}>🔍 Review game</button>
               )}
-              {me &&
+              {me && game.tournament_id && (
+                <Link to={`/chess/tournaments/${game.tournament_id}`} className="btn-primary">
+                  🏟️ Back to tournament{arenaReturn ? ` (${Math.max(0, Math.ceil((arenaReturn - now) / 1000))})` : ''}
+                </Link>
+              )}
+              {me && !game.tournament_id &&
                 (rematch?.incoming ? (
                   <>
                     <button className="btn-primary" onClick={act(async () => navigate(`/chess/game/${await acceptChallenge(rematch.incoming!)}`))}>
@@ -384,11 +405,21 @@ export default function LiveGamePage() {
                     ↻ Rematch
                   </button>
                 ))}
-              <Link to="/chess/online" className="btn-ghost">New opponent</Link>
+              {!game.tournament_id && <Link to="/chess/online" className="btn-ghost">New opponent</Link>}
             </>
+          )}
+          {me && (game.white_id && game.black_id) && (
+            <button className="text-sm text-slate-500 hover:text-red-400" onClick={() => setReporting(true)}>⚑ Report opponent</button>
           )}
         </div>
       </div>
+      {reporting && me && (
+        <ReportDialog
+          player={{ id: me === 'w' ? game.black_id : game.white_id, username: displayName(me === 'w' ? game.black : game.white) }}
+          gameId={game.id}
+          onClose={() => setReporting(false)}
+        />
+      )}
     </div>
   )
 }

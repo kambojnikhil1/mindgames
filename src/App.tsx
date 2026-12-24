@@ -17,6 +17,13 @@ import Lessons from './pages/chess/Lessons'
 import LessonPlayer from './pages/chess/LessonPlayer'
 import Openings from './pages/chess/Openings'
 import Achievements from './pages/chess/Achievements'
+import Tournaments from './pages/chess/Tournaments'
+import TournamentPage from './pages/chess/TournamentPage'
+import Friends from './pages/Friends'
+import PlayerProfile from './pages/PlayerProfile'
+import Leaderboard from './pages/Leaderboard'
+import Sudoku from './games/sudoku/Sudoku'
+import Memory from './games/memory/Memory'
 
 export default function App() {
   return (
@@ -39,6 +46,13 @@ export default function App() {
         <Route path="chess/lessons/*" element={<LessonPlayer />} />
         <Route path="chess/openings" element={<Openings />} />
         <Route path="chess/achievements" element={<Achievements />} />
+        <Route path="chess/tournaments" element={<Tournaments />} />
+        <Route path="chess/tournaments/:id" element={<TournamentPage />} />
+        <Route path="friends" element={<Friends />} />
+        <Route path="u/:username" element={<PlayerProfile />} />
+        <Route path="leaderboard" element={<Leaderboard />} />
+        <Route path="sudoku" element={<Sudoku />} />
+        <Route path="memory" element={<Memory />} />
         <Route
           path="*"
           element={

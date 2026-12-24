@@ -14,6 +14,15 @@ export default function Login() {
   const [username, setUsername] = useState('')
   const [message, setMessage] = useState<{ type: 'error' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const authError = params.get('auth_error')
+  const [showResend, setShowResend] = useState(!!authError)
+  const [notice] = useState(() =>
+    authError === 'otp_expired'
+      ? 'That confirmation link has expired or was already used. Enter your email below and press “Resend confirmation email” to get a new one.'
+      : authError
+        ? params.get('auth_msg') || 'Sign-in did not complete. Please try again.'
+        : null,
+  )
   // Show "Continue with Google" only when it is switched on in Supabase (Auth → Providers).
   const [googleOn, setGoogleOn] = useState(false)
   useEffect(() => {
@@ -51,8 +60,20 @@ export default function Login() {
             options: { data: { username }, emailRedirectTo: siteUrl(next) },
           })
     setBusy(false)
+    if (error && /confirm/i.test(error.message)) setShowResend(true)
     if (error) setMessage({ type: 'error', text: error.message })
     else if (mode === 'signup') setMessage({ type: 'info', text: 'Check your email to confirm your account.' })
+  }
+
+  const resend = async () => {
+    if (!email) {
+      setMessage({ type: 'error', text: 'Enter your email address first.' })
+      return
+    }
+    setBusy(true)
+    const { error } = await supabase!.auth.resend({ type: 'signup', email, options: { emailRedirectTo: siteUrl(next) } })
+    setBusy(false)
+    setMessage(error ? { type: 'error', text: error.message } : { type: 'info', text: 'A new confirmation email is on its way. Open the link within an hour, on this device if you can.' })
   }
 
   const google = async () => {
@@ -64,6 +85,7 @@ export default function Login() {
     <div className="mx-auto max-w-md">
       <div className="card space-y-4">
         <h1 className="text-2xl font-bold">{mode === 'signin' ? 'Sign in' : 'Create account'}</h1>
+        {notice && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-300">{notice}</p>}
         {googleOn && (
           <>
             <button className="btn-ghost w-full py-2.5" onClick={google}>
@@ -91,6 +113,9 @@ export default function Login() {
             {busy ? '…' : mode === 'signin' ? 'Sign in' : 'Create account'}
           </button>
         </form>
+        {showResend && (
+          <button className="btn-ghost w-full" onClick={resend} disabled={busy}>📧 Resend confirmation email</button>
+        )}
         <p className="text-center text-sm text-slate-400">
           {mode === 'signin' ? 'New here? ' : 'Already have an account? '}
           <button className="text-emerald-400 hover:underline" onClick={() => setMode(mode === 'signin' ? 'signup' : 'signin')}>

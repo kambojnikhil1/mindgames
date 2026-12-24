@@ -6,6 +6,16 @@ import App from './App.tsx'
 import { AuthProvider } from './lib/auth.tsx'
 import { ThemeProvider, applyTheme, loadPrefs } from './lib/theme.tsx'
 
+// Supabase sends auth errors (e.g. an expired email link) back as #error=… on any page.
+// Show them on the sign-in page, which explains what to do and can resend the email.
+{
+  const h = new URLSearchParams(window.location.hash.slice(1))
+  if (h.get('error_description') || h.get('error_code')) {
+    const q = new URLSearchParams({ auth_error: h.get('error_code') ?? h.get('error') ?? 'error', auth_msg: h.get('error_description') ?? '' })
+    window.history.replaceState(null, '', `${import.meta.env.BASE_URL}login?${q}`)
+  }
+}
+
 // Paint the saved theme before React renders, so there is no flash of the default one.
 applyTheme(loadPrefs())
 

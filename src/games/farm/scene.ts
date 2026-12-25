@@ -1,87 +1,108 @@
-// "Mind your Farm" demo level: a hand-built low-poly 3D farm (no downloaded models).
-// The scene also runs the little farm simulation: water from the well grows grass,
-// chickens eat grass and lay eggs, eggs go to the store, the truck sells them.
+// "Mind your Farm": runs the farm simulation and draws it. Water from the well grows grass,
+// hens eat grass and lay eggs, eggs go to the store, the truck sells them.
+// The land, village and weather are in world.ts, positions in layout.ts.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { FH, FW, FX0, FZ0, LAYOUT, type Quality } from './layout'
+import { buildWorld, loadAssets, parts, place, plantCards, plantDepth, plantMaterial, rng, weather, type Assets, type Gltf, type World } from './world'
 
 export interface FarmState { coins: number; stored: number; water: number; maxWater: number; chickens: number; hungry: number; selling: boolean; goal: number; time: number; won: boolean }
 
-// Field grid (cells of 1 unit) — chickens live here.
-const FX0 = -6
-const FZ0 = -2
-const FW = 9
-const FH = 6
-const GROUND = 0.25
 const EGG_PRICE = 10
 const CHICKEN_PRICE = 30
-const WELL = new THREE.Vector3(5.6, GROUND, -1.2)
-const STORE = new THREE.Vector3(8.4, GROUND, 0.6)
-const STORE_DOOR = new THREE.Vector3(7.9, GROUND, 2.1)
-const TRUCK_HOME = new THREE.Vector3(9.6, GROUND, 4.4)
+const HEN_SIZE = 0.84 / 12.65 // the hen model is 12.65 units tall
+const TUFTS = 22 // grass tufts per field square
+const WELL = new THREE.Vector3(LAYOUT.well.x, 0, LAYOUT.well.z)
+const STORE_DOOR = new THREE.Vector3(LAYOUT.store.x - 0.5, 0.75, LAYOUT.store.z + 1.1)
+const TRUCK_HOME = new THREE.Vector3(LAYOUT.truck.x, 0, LAYOUT.truck.z)
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
 const ease = (t: number) => 1 - Math.pow(1 - t, 3)
+const inOut = (t: number) => t * t * (3 - 2 * t)
 const back = (t: number) => {
   const c = 1.9
   return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2)
 }
 
-interface Cell { x: number; z: number; amount: number; target: number; blades: number[] }
+interface Cell { x: number; z: number; amount: number; target: number; wet: number; drawn: number; first: number }
+type Move = 'Idle1' | 'Walk' | 'Eating'
 interface Chicken {
   root: THREE.Group
-  body: THREE.Group
-  head: THREE.Group
-  wings: THREE.Mesh[]
-  legs: THREE.Mesh[]
+  mixer: THREE.AnimationMixer
+  moves: Record<Move, THREE.AnimationAction>
+  now: Move
   bubble: THREE.Sprite
   pos: THREE.Vector3
   yaw: number
   target: THREE.Vector3 | null
   cell: Cell | null
-  state: 'wander' | 'seek' | 'eat' | 'lay' | 'drop' | 'idle'
+  state: 'wander' | 'seek' | 'eat' | 'lay' | 'drop'
   t: number
+  wait: number
   food: number
   egg: number
-  phase: number
   dropV: number
+  size: number
 }
-interface Egg { mesh: THREE.Group; hit: THREE.Mesh; born: number; fly: number; from: THREE.Vector3 }
+interface Egg { mesh: THREE.Group; hit: THREE.Mesh; ring: THREE.Mesh; born: number; fly: number; from: THREE.Vector3 }
 interface Fx { obj: THREE.Object3D; t: number; life: number; update: (k: number, dt: number) => void }
+interface Grazer { bones: Partial<Record<'neck' | 'head' | 'tail', THREE.Object3D>>; phase: number; down: number }
+
+function pickQuality(q: 'auto' | Quality): Quality {
+  if (q !== 'auto') return q
+  const phone = matchMedia('(pointer: coarse)').matches
+  const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? (phone ? 4 : 8)
+  const cores = navigator.hardwareConcurrency || 4
+  if (mem <= 3 || cores <= 4) return phone ? 'low' : 'medium'
+  return phone ? 'medium' : 'high'
+}
 
 export class FarmScene {
   onState: (s: FarmState) => void = () => {}
   onToast: (t: string) => void = () => {}
 
   private host: HTMLElement
+  private quality: Quality
+  private auto: boolean
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
-  private camera: THREE.PerspectiveCamera
+  private camera = new THREE.PerspectiveCamera(32, 1, 0.5, 420)
   private controls: OrbitControls
   private ro: ResizeObserver
   private raf = 0
-  private clock = new THREE.Clock()
+  private last = 0
   private time = 0
-  private mats = new Map<string, THREE.MeshStandardMaterial>()
+  private frame = 0
+  private pixels = 1
+  private slow = { frames: 0, ms: 0 }
+  private dead = false
+  private paused = false
 
+  private assets!: Assets
+  private world!: World
   private cells: Cell[] = []
-  private blades!: THREE.InstancedMesh
-  private bladeBase: { x: number; z: number; rot: number; h: number; lean: number }[] = []
+  private tufts!: THREE.InstancedMesh
+  private tuftBase: { x: number; z: number; rot: number; s: number; tall: number }[] = []
   private chickens: Chicken[] = []
+  private henMats: THREE.MeshStandardMaterial[] = []
+  private rooster: { mixer: THREE.AnimationMixer } | null = null
+  private grazers: Grazer[] = []
   private eggs: Egg[] = []
   private fx: Fx[] = []
-  private clouds: THREE.Group[] = []
-  private trees: THREE.Group[] = []
-  private windmill!: THREE.Group
   private bucket!: THREE.Group
+  private rope!: THREE.Mesh
   private truck!: THREE.Group
-  private wheels: THREE.Mesh[] = []
+  private truckBody = new THREE.Group()
+  private wheels: THREE.Object3D[] = []
   private hover!: THREE.Mesh
-  private storeCrates: THREE.Mesh[] = []
+  private crates: THREE.Object3D[] = []
+  private soft!: THREE.Texture
   private ray = new THREE.Raycaster()
   private ptr = new THREE.Vector2()
-  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -GROUND)
+  private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   private downAt: { x: number; y: number } | null = null
+  private timers = new Set<number>()
 
   private coins = 40
   private stored = 0
@@ -93,506 +114,372 @@ export class FarmScene {
   private sellCount = 0
   private goal = 250
   private won = false
-  private lastEmit = 0
+  private lastEmit = -1
   /** Test hook: ?speed=4 fast-forwards the farm. */
   private speed = Math.min(8, Math.max(1, Number(new URLSearchParams(location.search).get('speed')) || 1))
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, quality: 'auto' | Quality) {
     this.host = host
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
+    this.auto = quality === 'auto'
+    this.quality = pickQuality(quality)
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    this.pixels = Math.min({ high: 2, medium: 1.5, low: 1 }[this.quality], window.devicePixelRatio)
+    this.renderer.setPixelRatio(this.pixels)
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.renderer.shadowMap.autoUpdate = false
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.05
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    this.renderer.toneMappingExposure = 0.82
     host.appendChild(this.renderer.domElement)
     this.renderer.domElement.style.touchAction = 'none'
 
-    this.camera = new THREE.PerspectiveCamera(34, 1, 0.5, 200)
-    this.camera.position.set(0.5, 25, 29.5)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
-    this.controls.target.set(0, -0.5, 0.6)
     this.controls.enableDamping = true
-    this.controls.enablePan = false
-    this.controls.minDistance = 14
-    this.controls.maxDistance = 46
-    this.controls.minPolarAngle = 0.45
-    this.controls.maxPolarAngle = 1.12
-    this.controls.minAzimuthAngle = -0.75
-    this.controls.maxAzimuthAngle = 0.75
+    this.controls.dampingFactor = 0.08
+    this.controls.screenSpacePanning = false
+    this.controls.zoomToCursor = false
+    this.controls.minDistance = 9
+    this.controls.minPolarAngle = 0.35
+    this.controls.maxPolarAngle = 1.4
+    this.controls.minAzimuthAngle = -1.05
+    this.controls.maxAzimuthAngle = 1.05
+    this.controls.enabled = false
+    this.ro = new ResizeObserver(() => this.resize())
+  }
 
-    this.lights()
-    this.island()
+  /** Downloads the models, builds the farm and starts it. */
+  async load(onProgress: (p: number) => void) {
+    const a = await loadAssets(onProgress)
+    if (this.dead) return
+    this.assets = a
+    this.world = buildWorld(a, this.scene, this.quality)
+    this.softSprite()
     this.field()
-    this.barn()
-    this.well()
-    this.store()
+    this.wellBucket()
+    this.storeCrates()
     this.makeTruck()
-    this.nature()
-    for (let i = 0; i < 3; i++) this.addChicken(new THREE.Vector3(FX0 + 2 + i * 2.2, GROUND, FZ0 + 3), false)
-    // A little grass to start with.
-    for (const i of [11, 12, 21, 30, 31, 40]) this.cells[i].target = 1
-
+    this.animals()
+    for (let i = 0; i < 3; i++) this.addChicken(new THREE.Vector3(FX0 + 2.4 + i * 2.1, 0, FZ0 + 2.4 + (i % 2) * 1.3), false)
+    for (const i of [11, 12, 21, 30, 31, 40]) Object.assign(this.cells[i], { target: 1, wet: 1, amount: 0.9 })
+    this.ro.observe(this.host)
+    this.resize(true)
+    onProgress(0.95)
+    await this.renderer.compileAsync(this.scene, this.camera)
+    if (this.dead) return
     const el = this.renderer.domElement
     el.addEventListener('pointermove', this.onMove)
     el.addEventListener('pointerdown', this.onDown)
     el.addEventListener('pointerup', this.onUp)
-    el.addEventListener('pointerleave', () => (this.hover.visible = false))
-    this.ro = new ResizeObserver(() => this.resize())
-    this.ro.observe(host)
-    this.resize()
-    this.loop()
+    el.addEventListener('pointerleave', this.onLeave)
+    this.controls.enabled = true
+    this.last = performance.now()
+    this.raf = requestAnimationFrame(this.loop)
+    this.emit(true)
   }
 
-  // ---- materials & shapes -------------------------------------------------------
-
-  private mat(color: string, o: { rough?: number; flat?: boolean; metal?: number; emissive?: string } = {}) {
-    const k = `${color}|${o.rough ?? 0.8}|${o.flat ?? false}|${o.metal ?? 0}|${o.emissive ?? ''}`
-    let m = this.mats.get(k)
-    if (!m) {
-      m = new THREE.MeshStandardMaterial({ color, roughness: o.rough ?? 0.8, flatShading: o.flat ?? false, metalness: o.metal ?? 0, emissive: o.emissive ?? '#000000' })
-      this.mats.set(k, m)
-    }
-    return m
+  setPaused(p: boolean) {
+    this.paused = p
   }
 
-  private mesh(geo: THREE.BufferGeometry, color: string, o?: Parameters<FarmScene['mat']>[1]) {
-    const m = new THREE.Mesh(geo, this.mat(color, o))
-    m.castShadow = true
-    m.receiveShadow = true
-    return m
+  zoom(f: number) {
+    const off = this.camera.position.clone().sub(this.controls.target)
+    off.setLength(THREE.MathUtils.clamp(off.length() * f, this.controls.minDistance, this.controls.maxDistance))
+    this.camera.position.copy(this.controls.target).add(off)
   }
 
-  private box(w: number, h: number, d: number, color: string, r = 0.06) {
-    return this.mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2)), color)
-  }
+  // ---- things that move ----------------------------------------------------------
 
-  private at<T extends THREE.Object3D>(o: T, x: number, y: number, z: number, parent: THREE.Object3D = this.scene) {
-    o.position.set(x, y, z)
-    parent.add(o)
-    return o
-  }
-
-  // ---- world --------------------------------------------------------------------
-
-  private lights() {
-    this.scene.add(new THREE.HemisphereLight('#dff3ff', '#6b8f3a', 1.25))
-    const sun = new THREE.DirectionalLight('#fff1d6', 2.6)
-    sun.position.set(-10, 22, 12)
-    sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
-    const c = sun.shadow.camera
-    c.left = -18
-    c.right = 18
-    c.top = 14
-    c.bottom = -14
-    c.near = 1
-    c.far = 60
-    sun.shadow.bias = -0.0004
-    sun.shadow.normalBias = 0.03
-    sun.shadow.radius = 4
-    this.scene.add(sun)
-    const fill = new THREE.DirectionalLight('#bcd7ff', 0.5)
-    fill.position.set(12, 8, -6)
-    this.scene.add(fill)
-  }
-
-  private island() {
-    // A floating diorama: grass slab on layered soil and rock.
-    const grass = this.mesh(new RoundedBoxGeometry(27, 0.6, 19, 4, 0.28), '#7cc242')
-    this.at(grass, 0, GROUND - 0.3, 0.5)
-    const soil = this.mesh(new RoundedBoxGeometry(26.4, 1.4, 18.4, 3, 0.4), '#8b5a2b', { flat: true })
-    this.at(soil, 0, -0.75, 0.5)
-    const rock = this.mesh(new RoundedBoxGeometry(25.2, 1.6, 17.2, 3, 0.5), '#6b4423', { flat: true })
-    this.at(rock, 0, -2.1, 0.5)
-    // Darker grass patches for variety.
-    for (let i = 0; i < 26; i++) {
-      const p = this.mesh(new THREE.CircleGeometry(rnd(0.8, 2.2), 18), i % 2 ? '#6fb43a' : '#8ccd4f')
-      p.rotation.x = -Math.PI / 2
-      const x = rnd(-12.5, 12.5)
-      const z = rnd(-8, 9)
-      if (x > FX0 - 1 && x < FX0 + FW + 1 && z > FZ0 - 1 && z < FZ0 + FH + 1) continue
-      this.at(p, x, GROUND + 0.005, z)
-      p.castShadow = false
-    }
-    // Sandy path from the field gate to the store and the road out.
-    const stoneGeo = new THREE.CylinderGeometry(0.32, 0.36, 0.08, 7)
-    const pts = [
-      [3.6, 3.6], [4.4, 3.3], [5.2, 3], [6, 2.8], [6.8, 2.6], [7.5, 2.5],
-    ]
-    for (const [x, z] of pts) this.at(this.mesh(stoneGeo, '#e7d3a1'), x + rnd(-0.1, 0.1), GROUND + 0.02, z + rnd(-0.1, 0.1)).rotation.y = rnd(0, 3)
-    // Road for the truck.
-    const road = this.mesh(new RoundedBoxGeometry(5.4, 0.06, 1.6, 2, 0.03), '#d6b98a')
-    this.at(road, 11, GROUND + 0.01, TRUCK_HOME.z)
+  private softSprite() {
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 64
+    const c = cv.getContext('2d')!
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32)
+    g.addColorStop(0, 'rgba(255,255,255,.9)')
+    g.addColorStop(0.5, 'rgba(255,255,255,.35)')
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    c.fillStyle = g
+    c.fillRect(0, 0, 64, 64)
+    this.soft = new THREE.CanvasTexture(cv)
   }
 
   private field() {
-    const soil = this.mesh(new RoundedBoxGeometry(FW + 0.3, 0.14, FH + 0.3, 2, 0.06), '#9a6a3a')
-    this.at(soil, FX0 + FW / 2, GROUND, FZ0 + FH / 2)
-    for (let r = 0; r < FH; r++) {
-      const furrow = this.mesh(new THREE.BoxGeometry(FW, 0.02, 0.08), '#7d5228')
-      this.at(furrow, FX0 + FW / 2, GROUND + 0.075, FZ0 + r + 0.5)
-      furrow.castShadow = false
-    }
-    // Fence.
-    const post = new THREE.CylinderGeometry(0.07, 0.08, 0.8, 6)
-    const x0 = FX0 - 0.35
-    const x1 = FX0 + FW + 0.35
-    const z0 = FZ0 - 0.35
-    const z1 = FZ0 + FH + 0.35
-    const addRail = (ax: number, az: number, bx: number, bz: number) => {
-      const len = Math.hypot(bx - ax, bz - az)
-      for (const y of [0.32, 0.62]) {
-        const rail = this.box(len, 0.08, 0.06, '#f5ead6', 0.02)
-        rail.position.set((ax + bx) / 2, GROUND + y, (az + bz) / 2)
-        rail.rotation.y = -Math.atan2(bz - az, bx - ax)
-        this.scene.add(rail)
-      }
-      const n = Math.round(len / 1.1)
-      for (let i = 0; i <= n; i++) this.at(this.mesh(post, '#efe2c8'), ax + ((bx - ax) * i) / n, GROUND + 0.4, az + ((bz - az) * i) / n)
-    }
-    addRail(x0, z0, x1, z0)
-    addRail(x0, z0, x0, z1)
-    addRail(x1, z0, x1, z1 - 1.6) // gate gap at the front-right corner
-    addRail(x0, z1, x1 - 1.6, z1)
-
-    // Grass blades (instanced) for every cell.
-    for (let r = 0; r < FH; r++)
-      for (let c = 0; c < FW; c++) this.cells.push({ x: FX0 + c + 0.5, z: FZ0 + r + 0.5, amount: 0, target: 0, blades: [] })
-    const per = 16
-    const geo = new THREE.ConeGeometry(0.09, 0.7, 4)
-    geo.translate(0, 0.35, 0)
-    this.blades = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), this.cells.length * per)
-    this.blades.castShadow = true
-    const col = new THREE.Color()
+    const r = rng(5)
+    for (let z = 0; z < FH; z++)
+      for (let x = 0; x < FW; x++) this.cells.push({ x: FX0 + x + 0.5, z: FZ0 + z + 0.5, amount: 0, target: 0, wet: 0, drawn: -1, first: (z * FW + x) * TUFTS })
+    const tuft = this.assets.tex.tuft
+    this.tufts = new THREE.InstancedMesh(plantCards(0.5, 0.44, 3, 0.42), plantMaterial(tuft, this.world.weather), this.cells.length * TUFTS)
+    this.tufts.customDepthMaterial = plantDepth(tuft, this.world.weather)
+    this.tufts.castShadow = this.quality !== 'low'
+    this.tufts.receiveShadow = true
+    this.tufts.frustumCulled = false
+    const c = new THREE.Color()
     for (const cell of this.cells)
-      for (let i = 0; i < per; i++) {
-        const id = this.bladeBase.length
-        cell.blades.push(id)
-        this.bladeBase.push({ x: cell.x + rnd(-0.38, 0.38), z: cell.z + rnd(-0.38, 0.38), rot: rnd(0, 6.28), h: rnd(0.7, 1.25), lean: rnd(-0.25, 0.25) })
-        col.setHSL(rnd(0.24, 0.31), rnd(0.55, 0.75), rnd(0.36, 0.5))
-        this.blades.setColorAt(id, col)
+      for (let i = 0; i < TUFTS; i++) {
+        this.tuftBase.push({ x: cell.x + r(-0.47, 0.47), z: cell.z + r(-0.47, 0.47), rot: r(0, 6.28), s: r(0.75, 1.1), tall: r(0.75, 1.15) })
+        this.tufts.setColorAt(this.tuftBase.length - 1, c.setHSL(r(0.21, 0.28), r(0.5, 0.7), r(0.4, 0.54)))
       }
-    this.scene.add(this.blades)
-
-    this.hover = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.48, 28), new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.9 }))
+    this.scene.add(this.tufts)
+    this.hover = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.46, 40), new THREE.MeshBasicMaterial({ color: '#dff4ff', transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }))
     this.hover.rotation.x = -Math.PI / 2
+    this.hover.position.y = 0.05
     this.hover.visible = false
     this.scene.add(this.hover)
   }
 
-  private barn() {
-    const g = new THREE.Group()
-    this.at(g, -9.6, GROUND, -5.2)
-    g.rotation.y = 0.25
-    this.at(this.box(4.4, 2.6, 3.6, '#d94a3a', 0.08), 0, 1.3, 0, g)
-    // Gable roof (prism).
-    const shape = new THREE.Shape()
-    shape.moveTo(-2.55, 0)
-    shape.lineTo(0, 1.7)
-    shape.lineTo(2.55, 0)
-    shape.lineTo(-2.55, 0)
-    const roof = this.mesh(new THREE.ExtrudeGeometry(shape, { depth: 4.1, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 2 }), '#7a2e22')
-    this.at(roof, 0, 2.6, -2.05, g)
-    const gable = new THREE.Shape()
-    gable.moveTo(-2.2, 0)
-    gable.lineTo(0, 1.45)
-    gable.lineTo(2.2, 0)
-    const front = this.mesh(new THREE.ShapeGeometry(gable), '#d94a3a')
-    this.at(front, 0, 2.6, 1.81, g)
-    // White trim and the X door.
-    for (const x of [-2.2, 2.2]) this.at(this.box(0.14, 2.6, 0.14, '#fff7ed', 0.03), x, 1.3, 1.8, g)
-    this.at(this.box(4.5, 0.14, 0.14, '#fff7ed', 0.03), 0, 2.62, 1.8, g)
-    const door = new THREE.Group()
-    this.at(door, 0, 1, 1.84, g)
-    this.at(this.box(1.7, 2, 0.08, '#b83a2c', 0.03), 0, 0, 0, door)
-    for (const s of [-1, 1]) {
-      const bar = this.box(2.4, 0.12, 0.05, '#fff7ed', 0.02)
-      bar.rotation.z = s * 0.86
-      this.at(bar, 0, 0, 0.05, door)
-    }
-    this.at(this.box(1.9, 0.12, 0.06, '#fff7ed', 0.02), 0, 1.02, 0.05, door)
-    // Hay loft window with hay.
-    this.at(this.box(0.9, 0.7, 0.06, '#3a1f12', 0.03), 0, 3.15, 1.83, g)
-    this.at(this.box(0.7, 0.3, 0.1, '#f4c95d', 0.06), 0, 2.95, 1.86, g)
-    // Hay bales.
-    for (const [x, z, r] of [[2.9, 1.6, 0.2], [3.2, 0.4, -0.3], [3.05, 1, 0.1]] as const) {
-      const bale = this.mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.8, 14), '#e9b949')
-      bale.rotation.set(Math.PI / 2, 0, r)
-      this.at(bale, x, 0.45, z, g)
-    }
-    // Windmill beside the barn.
-    const wm = new THREE.Group()
-    this.at(wm, -12, GROUND, -1.2)
-    this.at(this.mesh(new THREE.CylinderGeometry(0.35, 0.75, 4.6, 8), '#f1e4cc', { flat: true }), 0, 2.3, 0, wm)
-    this.at(this.mesh(new THREE.ConeGeometry(0.6, 0.9, 8), '#7a2e22', { flat: true }), 0, 5, 0, wm)
-    this.windmill = new THREE.Group()
-    this.at(this.windmill, 0, 4.3, 0.55, wm)
-    this.at(this.mesh(new THREE.SphereGeometry(0.16, 12, 10), '#5b3a1e'), 0, 0, 0, this.windmill)
-    for (let i = 0; i < 4; i++) {
-      const arm = new THREE.Group()
-      arm.rotation.z = (i * Math.PI) / 2
-      this.windmill.add(arm)
-      this.at(this.box(0.08, 1.9, 0.05, '#5b3a1e', 0.02), 0, 0.95, 0, arm)
-      this.at(this.box(0.42, 1.4, 0.03, '#fffaf0', 0.02), 0.24, 1.15, 0, arm)
-    }
-    wm.rotation.y = 0.5
-  }
-
-  private well() {
-    const g = new THREE.Group()
-    this.at(g, WELL.x, GROUND, WELL.z)
-    const stone = new RoundedBoxGeometry(0.42, 0.34, 0.3, 2, 0.06)
-    for (let row = 0; row < 2; row++)
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2 + row * 0.26
-        const s = this.mesh(stone, row ? '#a8a29e' : '#c4bdb6')
-        s.position.set(Math.cos(a) * 0.82, 0.18 + row * 0.33, Math.sin(a) * 0.82)
-        s.rotation.y = -a + Math.PI / 2
-        g.add(s)
+  private growField(dt: number) {
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const up = new THREE.Vector3(0, 1, 0)
+    const p = new THREE.Vector3()
+    const s = new THREE.Vector3()
+    const wet = this.world.wet.image.data as Uint8Array
+    let changed = false
+    this.cells.forEach((cell, i) => {
+      cell.amount += (cell.target - cell.amount) * Math.min(1, dt * (cell.target > cell.amount ? 1.3 : 8))
+      cell.wet = Math.max(0, cell.wet - dt * 0.03)
+      wet[i * 4] = Math.round(255 * Math.min(1, cell.wet * 1.4))
+      if (Math.abs(cell.amount - cell.drawn) < 0.004) return
+      cell.drawn = cell.amount
+      changed = true
+      for (let k = 0; k < TUFTS; k++) {
+        const b = this.tuftBase[cell.first + k]
+        // Tufts come up one after another rather than all at once.
+        const g = THREE.MathUtils.clamp(cell.amount * 1.7 - (k / TUFTS) * 0.7, 0, 1)
+        m.compose(p.set(b.x, 0, b.z), q.setFromAxisAngle(up, b.rot), g < 0.02 ? s.setScalar(0) : s.set(b.s * (0.55 + 0.45 * g), b.s * b.tall * g, b.s * (0.55 + 0.45 * g)))
+        this.tufts.setMatrixAt(cell.first + k, m)
       }
-    const water = new THREE.Mesh(new THREE.CircleGeometry(0.7, 24), new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.1, metalness: 0.2, emissive: '#0c4a6e', emissiveIntensity: 0.25 }))
-    water.rotation.x = -Math.PI / 2
-    this.at(water, 0, 0.42, 0, g)
-    for (const x of [-0.85, 0.85]) this.at(this.box(0.14, 1.9, 0.14, '#8b5a2b', 0.03), x, 0.95, 0, g)
-    const roof = new THREE.Shape()
-    roof.moveTo(-1.25, 0)
-    roof.lineTo(0, 0.75)
-    roof.lineTo(1.25, 0)
-    const r = this.mesh(new THREE.ExtrudeGeometry(roof, { depth: 1.1, bevelEnabled: false }), '#b45309', { flat: true })
-    this.at(r, 0, 1.85, -0.55, g)
-    const axle = this.mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 8), '#5b3a1e')
-    axle.rotation.z = Math.PI / 2
-    this.at(axle, 0, 1.6, 0, g)
-    this.bucket = new THREE.Group()
-    this.at(this.bucket, 0, 1.0, 0, g)
-    this.at(this.mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.3, 12), '#9ca3af', { metal: 0.4, rough: 0.4 }), 0, 0, 0, this.bucket)
-    this.at(this.mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 4), '#d6c3a5'), 0, 0.45, 0, this.bucket)
+    })
+    if (changed) this.tufts.instanceMatrix.needsUpdate = true
+    this.world.wet.needsUpdate = true
   }
 
-  private store() {
+  private prop(name: string, s = 1) {
     const g = new THREE.Group()
-    this.at(g, STORE.x, GROUND, STORE.z)
-    g.rotation.y = -0.3
-    this.at(this.box(3, 2, 2.4, '#e8b26a', 0.08), 0, 1, 0, g)
-    for (let i = 0; i < 6; i++) this.at(this.box(3.02, 0.04, 2.42, '#c98c45', 0.01), 0, 0.3 + i * 0.3, 0, g)
-    const roof = this.box(3.5, 0.24, 2.9, '#2f7d6d', 0.08)
-    roof.rotation.x = -0.12
-    this.at(roof, 0, 2.15, 0, g)
-    this.at(this.box(1, 1.3, 0.08, '#7c4a1f', 0.03), -0.5, 0.65, 1.22, g)
-    // Sign.
-    const cv = document.createElement('canvas')
-    cv.width = 256
-    cv.height = 96
-    const ctx = cv.getContext('2d')!
-    ctx.fillStyle = '#fff7ed'
-    ctx.fillRect(0, 0, 256, 96)
-    ctx.fillStyle = '#b45309'
-    ctx.font = 'bold 54px "Baloo 2", system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('EGGS 🥚', 128, 52)
-    const tex = new THREE.CanvasTexture(cv)
-    tex.colorSpace = THREE.SRGBColorSpace
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.52), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }))
-    this.at(sign, 0.7, 1.55, 1.25, g)
-    // Crates out front fill up as eggs come in.
-    for (let i = 0; i < 6; i++) {
-      const crate = this.box(0.5, 0.36, 0.5, '#c98c45', 0.04)
-      crate.visible = false
-      this.at(crate, 0.4 + (i % 3) * 0.55, 0.18 + Math.floor(i / 3) * 0.38, 1.7, g)
-      this.storeCrates.push(crate)
+    for (const [geo, mat] of parts(this.assets.models.props, name, true)) {
+      const m = new THREE.Mesh(geo, mat)
+      m.castShadow = m.receiveShadow = true
+      g.add(m)
+    }
+    g.scale.setScalar(s)
+    return g
+  }
+
+  private wellBucket() {
+    this.bucket = this.prop('wooden_bucket_01', 0.9)
+    this.bucket.position.set(WELL.x, 1.02, WELL.z)
+    this.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 5).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: '#8d7650', roughness: 1 }))
+    this.rope.position.set(WELL.x, 1.68, WELL.z)
+    this.scene.add(this.bucket, this.rope)
+    this.hangBucket(0)
+  }
+  private hangBucket(down: number) {
+    this.bucket.position.y = 0.98 - down * 0.62
+    this.rope.scale.y = 1.68 - this.bucket.position.y - 0.3
+  }
+
+  private storeCrates() {
+    const { x, z, ry } = LAYOUT.store
+    const g = new THREE.Group()
+    g.applyMatrix4(place(x, 0, z, ry))
+    this.scene.add(g)
+    const egg = new THREE.SphereGeometry(0.052, 10, 8).scale(1, 1.25, 1)
+    const shell = weather(new THREE.MeshStandardMaterial({ color: '#e9cda6', roughness: 0.5 }), this.world.weather)
+    // Baskets on the counter first, then crates in front.
+    const spots: [number, number, number, boolean][] = [[-1.05, 0.67, -1.12, true], [-0.6, 0.67, -1.16, true], [-0.12, 0.67, -1.12, true], [0.75, 0.21, -1.5, false], [1.25, 0.21, -1.3, false], [0.98, 0.52, -1.4, false]]
+    for (const [px, py, pz, basket] of spots) {
+      const one = new THREE.Group()
+      one.add(this.prop(basket ? 'wicker_basket_01' : 'wooden_crate_01', basket ? 1.25 : 1.2))
+      if (basket) for (let i = 0; i < 7; i++) {
+        const e = new THREE.Mesh(egg, shell)
+        e.position.set(Math.cos(i * 1.05) * (i ? 0.1 : 0), 0.09 + (i ? 0 : 0.035), Math.sin(i * 1.05) * (i ? 0.075 : 0))
+        e.rotation.set(1.2, i, 0.4)
+        e.castShadow = true
+        one.add(e)
+      }
+      one.position.set(px, py, -pz) // the store faces the player
+      one.rotation.y = rnd(-0.25, 0.25)
+      one.visible = false
+      g.add(one)
+      this.crates.push(one)
     }
   }
 
   private makeTruck() {
     const t = new THREE.Group()
-    this.at(t, TRUCK_HOME.x, TRUCK_HOME.y, TRUCK_HOME.z)
-    const body = new THREE.Group()
-    this.at(body, 0, 0.45, 0, t)
-    this.at(this.box(1.1, 0.75, 1.2, '#2563eb', 0.14), 0.75, 0.42, 0, body)
-    this.at(this.box(0.55, 0.38, 1.05, '#bae6fd', 0.06), 0.95, 0.62, 0, body).material = new THREE.MeshStandardMaterial({ color: '#bae6fd', roughness: 0.15, metalness: 0.3 })
-    this.at(this.box(1.6, 0.3, 1.25, '#1d4ed8', 0.06), -0.6, 0.15, 0, body)
-    for (const z of [-0.6, 0.6]) this.at(this.box(1.6, 0.3, 0.06, '#f59e0b', 0.02), -0.6, 0.42, z, body)
-    this.at(this.box(0.06, 0.3, 1.25, '#f59e0b', 0.02), -1.38, 0.42, 0, body)
-    // Egg cartons in the back.
-    for (let i = 0; i < 3; i++) this.at(this.box(0.4, 0.2, 0.9, '#fef3c7', 0.05), -1.1 + i * 0.45, 0.4, 0, body)
-    this.at(this.mesh(new THREE.SphereGeometry(0.07, 8, 8), '#fde68a', { emissive: '#f59e0b' }), 1.32, 0.35, 0.4, body)
-    this.at(this.mesh(new THREE.SphereGeometry(0.07, 8, 8), '#fde68a', { emissive: '#f59e0b' }), 1.32, 0.35, -0.4, body)
-    const wheel = new THREE.CylinderGeometry(0.26, 0.26, 0.2, 16)
-    for (const [x, z] of [[0.75, 0.62], [0.75, -0.62], [-0.85, 0.62], [-0.85, -0.62]]) {
-      const w = this.mesh(wheel, '#1f2937')
-      w.rotation.x = Math.PI / 2
-      this.at(w, x, 0.26, z, t)
-      const hub = this.mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.22, 10), '#e5e7eb', { metal: 0.6, rough: 0.3 })
-      w.add(hub)
-      this.wheels.push(w)
+    const add = (name: string, to: THREE.Object3D) => {
+      const src = this.assets.models.truck.scene.getObjectByName(name)!
+      const o = src.clone()
+      o.traverse((c) => {
+        const m = c as THREE.Mesh
+        if (!m.isMesh) return
+        m.castShadow = m.receiveShadow = true
+        weather(m.material as THREE.Material, this.world.weather)
+      })
+      to.add(o)
+      return o
     }
-    t.rotation.y = 0
+    t.add(this.truckBody)
+    add('truck_body', this.truckBody)
+    add('truck_bed', this.truckBody)
+    for (const [x, z, s] of [[-0.45, -0.7, 1.35], [0.4, -0.85, 1.35], [-0.35, -1.45, 1.35], [0.45, -1.6, 1.35]]) {
+      const c = this.prop('wooden_crate_01', s)
+      c.position.set(x, 0.78, z)
+      c.rotation.y = rnd(-0.2, 0.2)
+      this.truckBody.add(c)
+    }
+    for (const w of ['truck_wheel0', 'truck_wheel1', 'truck_wheel2']) {
+      // The compressor may have wrapped the mesh in its own node: spin around the axle.
+      const axle = new THREE.Group()
+      const m = add(w, axle)
+      axle.position.copy(m.position)
+      m.updateMatrixWorld(true)
+      const c = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3())
+      axle.position.set(0, c.y, c.z)
+      m.position.sub(axle.position)
+      t.add(axle)
+      this.wheels.push(axle)
+    }
+    t.rotation.y = Math.PI / 2 // drives to the right
+    t.position.copy(TRUCK_HOME)
     this.truck = t
+    this.scene.add(t)
   }
 
-  private tree(x: number, z: number, s = 1, kind: 'round' | 'pine' | 'fruit' = 'round') {
-    const g = new THREE.Group()
-    this.at(g, x, GROUND, z)
-    g.scale.setScalar(s)
-    this.at(this.mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.3, 7), '#7c4a1f', { flat: true }), 0, 0.65, 0, g)
-    if (kind === 'pine') {
-      for (let i = 0; i < 3; i++) this.at(this.mesh(new THREE.ConeGeometry(1.1 - i * 0.28, 1.2, 8), i % 2 ? '#2f7d32' : '#3a9140', { flat: true }), 0, 1.4 + i * 0.6, 0, g)
-    } else {
-      const greens = ['#4caf50', '#5cb85c', '#43a047']
-      for (const [px, py, pz, r] of [[0, 2, 0, 0.95], [0.55, 1.7, 0.2, 0.7], [-0.5, 1.75, -0.15, 0.72], [0.1, 2.55, 0.1, 0.62]]) {
-        const puff = this.mesh(new THREE.IcosahedronGeometry(r, 1), greens[Math.floor(Math.random() * 3)], { flat: true })
-        this.at(puff, px, py, pz, g)
-      }
-      if (kind === 'fruit')
-        for (let i = 0; i < 7; i++) {
-          const a = rnd(0, 6.28)
-          const y = rnd(1.5, 2.6)
-          this.at(this.mesh(new THREE.SphereGeometry(0.11, 8, 6), '#ef4444', { rough: 0.4 }), Math.cos(a) * 0.85, y, Math.sin(a) * 0.85, g)
-        }
-    }
-    g.rotation.y = rnd(0, 6)
-    this.trees.push(g)
-  }
-
-  private nature() {
-    const spots: [number, number, number, 'round' | 'pine' | 'fruit'][] = [
-      [-12, -7, 1.1, 'pine'], [-6.5, -7.4, 1, 'round'], [-3.5, -7.6, 0.9, 'pine'], [0, -7.2, 1.15, 'fruit'], [3.5, -7.4, 1, 'round'],
-      [7.5, -6.6, 1.2, 'pine'], [11.5, -6.5, 1, 'round'], [12, -2.5, 0.9, 'fruit'], [-12.4, 4.5, 1.05, 'round'], [-12, 8.2, 0.9, 'pine'],
-      [-8.5, 8.4, 0.85, 'fruit'], [1.5, 8.6, 0.8, 'round'], [12.2, 8.4, 0.95, 'pine'],
-    ]
-    for (const [x, z, s, k] of spots) this.tree(x, z, s, k)
-    // Bushes, rocks, flowers and grass tufts.
-    for (let i = 0; i < 14; i++) {
-      const x = rnd(-12.5, 12.5)
-      const z = rnd(-8, 9)
-      if (this.busy(x, z)) continue
-      this.at(this.mesh(new THREE.IcosahedronGeometry(rnd(0.35, 0.6), 1), i % 3 ? '#4f9d3a' : '#66bb44', { flat: true }), x, GROUND + 0.25, z).scale.y = 0.75
-    }
-    for (let i = 0; i < 10; i++) {
-      const x = rnd(-12.5, 12.5)
-      const z = rnd(-8, 9)
-      if (this.busy(x, z)) continue
-      const r = this.mesh(new THREE.DodecahedronGeometry(rnd(0.2, 0.45), 0), '#9ca3af', { flat: true })
-      r.rotation.set(rnd(0, 3), rnd(0, 3), 0)
-      this.at(r, x, GROUND + 0.1, z)
-    }
-    const flowerGeo = new THREE.SphereGeometry(0.08, 6, 5)
-    const flowers = new THREE.InstancedMesh(flowerGeo, new THREE.MeshStandardMaterial({ roughness: 0.5 }), 160)
-    const tuftGeo = new THREE.ConeGeometry(0.05, 0.32, 3)
-    const tufts = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ color: '#5fa832', flatShading: true }), 600)
-    const m = new THREE.Matrix4()
-    const colors = ['#f472b6', '#facc15', '#ffffff', '#a78bfa', '#fb923c', '#f87171']
-    let fi = 0
-    let ti = 0
-    for (let n = 0; n < 2000 && (fi < 160 || ti < 600); n++) {
-      const x = rnd(-13, 13)
-      const z = rnd(-8.6, 9.6)
-      if (this.busy(x, z)) continue
-      if (fi < 160 && Math.random() < 0.3) {
-        m.makeTranslation(x, GROUND + 0.1, z)
-        flowers.setMatrixAt(fi, m)
-        flowers.setColorAt(fi++, new THREE.Color(colors[fi % colors.length]))
-      } else if (ti < 600) {
-        m.compose(new THREE.Vector3(x, GROUND + 0.14, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.3, 0.3), 0, rnd(-0.3, 0.3))), new THREE.Vector3(1, rnd(0.6, 1.3), 1))
-        tufts.setMatrixAt(ti++, m)
-      }
-    }
-    flowers.count = fi
-    tufts.count = ti
-    this.scene.add(flowers, tufts)
-    // Clouds.
-    for (let i = 0; i < 5; i++) {
-      const c = new THREE.Group()
-      const n = 3 + Math.floor(Math.random() * 3)
-      for (let k = 0; k < n; k++) {
-        const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(rnd(0.7, 1.2), 1), new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 1, transparent: true, opacity: 0.95 }))
-        puff.position.set(k * 0.9 - n * 0.45, rnd(-0.2, 0.3), rnd(-0.4, 0.4))
-        c.add(puff)
-      }
-      c.position.set(rnd(-26, 26), rnd(0, 2.5), rnd(-24, -19))
-      c.userData.speed = rnd(0.3, 0.7)
-      this.scene.add(c)
-      this.clouds.push(c)
-    }
-  }
-
-  /** Is this spot taken by the field, a building or the path? */
-  private busy(x: number, z: number) {
-    if (x > FX0 - 0.8 && x < FX0 + FW + 0.8 && z > FZ0 - 0.8 && z < FZ0 + FH + 0.8) return true
-    if (Math.hypot(x + 9.6, z + 5.2) < 3.6 || Math.hypot(x + 12, z + 1.2) < 1.2) return true
-    if (Math.hypot(x - WELL.x, z - WELL.z) < 1.4) return true
-    if (Math.hypot(x - STORE.x, z - STORE.z) < 2.6 || (x > 8 && z > 3.2 && z < 5.6)) return true
-    if (x > 3 && x < 8 && z > 2 && z < 4.2) return true
-    return false
-  }
-
-  // ---- chickens --------------------------------------------------------------
-
-  private chickenModel() {
+  private skinned(g: Gltf, size: number, mat?: THREE.Material) {
+    const inner = cloneSkinned(g.scene) as THREE.Group
+    inner.traverse((o) => {
+      const m = o as THREE.SkinnedMesh
+      if (!m.isMesh) return
+      m.castShadow = m.receiveShadow = true
+      m.frustumCulled = false
+      const own = m.material as THREE.MeshStandardMaterial
+      if (mat && own.map) m.material = mat
+      weather(m.material as THREE.Material, this.world.weather)
+    })
     const root = new THREE.Group()
-    const body = new THREE.Group()
-    root.add(body)
-    const white = '#fffdf7'
-    const b = this.mesh(new THREE.SphereGeometry(0.3, 18, 14), white, { rough: 0.9 })
-    b.scale.set(0.95, 0.85, 1.15)
-    this.at(b, 0, 0.42, 0, body)
-    const tail = this.mesh(new THREE.ConeGeometry(0.16, 0.32, 8), white)
-    tail.rotation.x = -0.9
-    this.at(tail, 0, 0.6, -0.3, body)
-    const wings = [-1, 1].map((s) => {
-      const w = this.mesh(new THREE.SphereGeometry(0.17, 12, 10), '#f3ead8')
-      w.scale.set(0.35, 0.7, 1.1)
-      this.at(w, s * 0.27, 0.44, -0.02, body)
-      return w
-    })
-    const head = new THREE.Group()
-    this.at(head, 0, 0.62, 0.22, body)
-    this.at(this.mesh(new THREE.SphereGeometry(0.16, 16, 12), white), 0, 0.12, 0.06, head)
-    for (const [y, z, r] of [[0.3, 0.02, 0.055], [0.31, 0.09, 0.06], [0.28, 0.15, 0.05]]) this.at(this.mesh(new THREE.SphereGeometry(r, 8, 6), '#ef4444', { rough: 0.5 }), 0, y, z, head)
-    const beak = this.mesh(new THREE.ConeGeometry(0.05, 0.13, 6), '#f59e0b', { rough: 0.5 })
-    beak.rotation.x = Math.PI / 2
-    this.at(beak, 0, 0.1, 0.25, head)
-    this.at(this.mesh(new THREE.SphereGeometry(0.035, 8, 6), '#ef4444'), 0, 0.02, 0.2, head)
-    for (const s of [-1, 1]) this.at(this.mesh(new THREE.SphereGeometry(0.025, 8, 6), '#111827', { rough: 0.2 }), s * 0.11, 0.16, 0.16, head)
-    const legs = [-1, 1].map((s) => {
-      const leg = this.mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.2, 5), '#f59e0b')
-      leg.geometry.translate(0, -0.1, 0)
-      this.at(leg, s * 0.1, 0.2, 0.02, root)
-      const foot = this.mesh(new THREE.BoxGeometry(0.08, 0.02, 0.1), '#f59e0b')
-      this.at(foot, 0, -0.2, 0.03, leg)
-      return leg
-    })
-    const bubble = this.textSprite('!', '#ef4444', '#fff')
-    bubble.scale.set(0.45, 0.45, 1)
-    bubble.position.set(0, 1.25, 0)
-    bubble.visible = false
-    root.add(bubble)
-    return { root, body, head, wings, legs, bubble }
+    root.scale.setScalar(size)
+    root.add(inner)
+    return { root, inner }
   }
+
+  private animals() {
+    // Three kinds of feathers: the photographed brown hen, a pale one and a dark one.
+    let src: THREE.MeshStandardMaterial | null = null
+    this.assets.models.hen.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (m?.map) src = m
+    })
+    const hen = src as THREE.MeshStandardMaterial | null
+    if (hen) this.henMats = [hen, this.dye(hen, 'white'), this.dye(hen, 'dark')]
+
+    // The rooster looks out from the straw by the barn.
+    const cock = this.skinned(this.assets.models.rooster, 0.82 / 11.94)
+    cock.root.position.set(-5.5, 0, -3.5)
+    cock.root.rotation.y = 0.5
+    this.scene.add(cock.root)
+    const mixer = new THREE.AnimationMixer(cock.inner)
+    const clip = (n: string) => THREE.AnimationClip.findByName(this.assets.models.rooster.animations, n)!
+    const idle = mixer.clipAction(clip('Idle1'))
+    const crow = mixer.clipAction(clip('Screaming')).setLoop(THREE.LoopRepeat, 1)
+    const peck = mixer.clipAction(clip('Pecking.001') ?? clip('Idle1'))
+    idle.play()
+    const turn = [crow, peck, peck, crow, peck]
+    let n = 0
+    mixer.addEventListener('loop', (e) => {
+      if (e.action !== idle || ++n % 4) return
+      const next = turn[(n / 4) % turn.length]
+      if (next === idle) return
+      next.reset().setLoop(THREE.LoopRepeat, next === peck ? 2 : 1).fadeIn(0.2).play()
+      idle.fadeOut(0.2)
+    })
+    mixer.addEventListener('finished', () => idle.reset().fadeIn(0.3).play())
+    this.rooster = { mixer }
+
+    // Cows and a horse in the paddock.
+    const graze: ['cow' | 'horse', number, number, number, number, number][] = [
+      ['cow', -9.4, 0.9, 0.95, 1.06, 1], ['cow', -11.6, 3.4, 2.3, 1, 0], ['horse', -11.9, -0.7, -0.45, 1.08, 0], ['cow', -8.3, 3.7, -1.3, 0.72, 1],
+    ]
+    for (const [kind, x, z, ry, s, down] of graze) {
+      const a = this.skinned(this.assets.models[kind], s)
+      a.root.position.set(x, 0, z)
+      a.root.rotation.y = ry
+      this.scene.add(a.root)
+      const bones: Grazer['bones'] = {}
+      for (const b of ['neck', 'head', 'tail'] as const) bones[b] = a.inner.getObjectByName(b)
+      for (const b of Object.values(bones)) b.userData.rest = b.quaternion.clone()
+      this.grazers.push({ bones, phase: rnd(0, 40), down })
+    }
+  }
+
+  /** Repaints the brown feathers; the red comb, beak and legs keep their colour. */
+  private dye(src: THREE.MeshStandardMaterial, kind: 'white' | 'dark') {
+    const img = src.map!.image as ImageBitmap
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 512
+    const c = cv.getContext('2d', { willReadFrequently: true })!
+    c.drawImage(img, 0, 0, 512, 512)
+    const d = c.getImageData(0, 0, 512, 512)
+    for (let i = 0; i < d.data.length; i += 4) {
+      const px = (i / 4) % 512
+      if (px > 318) continue // right side of the picture: comb, eyes, beak and legs
+      const [r, g, b] = [d.data[i], d.data[i + 1], d.data[i + 2]]
+      if (r > 190 && g < 130 && b > 90) continue // red skin of the face
+      const l = (r * 0.4 + g * 0.45 + b * 0.15) / 255
+      const v = kind === 'white' ? 0.5 + Math.min(0.46, l * 1.25) : l * 0.42 + 0.02
+      const tint = kind === 'white' ? [255, 247, 232] : [255, 236, 224]
+      for (let k = 0; k < 3; k++) d.data[i + k] = v * tint[k]
+    }
+    c.putImageData(d, 0, 0)
+    const map = new THREE.CanvasTexture(cv)
+    map.colorSpace = THREE.SRGBColorSpace
+    map.flipY = src.map!.flipY
+    map.wrapS = map.wrapT = THREE.RepeatWrapping
+    map.repeat.copy(src.map!.repeat)
+    map.offset.copy(src.map!.offset)
+    map.channel = src.map!.channel
+    const m = src.clone()
+    m.map = map
+    return m
+  }
+
+  // ---- hens ----------------------------------------------------------------------
 
   private addChicken(at: THREE.Vector3, drop: boolean) {
-    const m = this.chickenModel()
-    m.root.scale.setScalar(1.35)
-    const c: Chicken = { ...m, pos: at.clone(), yaw: rnd(0, 6.28), target: null, cell: null, state: drop ? 'drop' : 'wander', t: 0, food: 0.7, egg: rnd(0, 0.4), phase: rnd(0, 6), dropV: 0 }
-    if (drop) c.pos.y = 9
-    m.root.position.copy(c.pos)
-    this.scene.add(m.root)
+    const size = HEN_SIZE * rnd(0.94, 1.06)
+    const { root, inner } = this.skinned(this.assets.models.hen, size, this.henMats[this.chickens.length % this.henMats.length])
+    const mixer = new THREE.AnimationMixer(inner)
+    const act = (n: string) => mixer.clipAction(THREE.AnimationClip.findByName(this.assets.models.hen.animations, n)!)
+    const moves = { Idle1: act('Idle1'), Walk: act('Walk'), Eating: act('Eating') }
+    moves.Idle1.play()
+    mixer.update(rnd(0, 3))
+    const bubble = this.textSprite('!', '#c2410c', '#fff')
+    bubble.scale.set(0.7, 0.35, 1)
+    bubble.visible = false
+    this.scene.add(root, bubble)
+    const c: Chicken = { root, mixer, moves, now: 'Idle1', bubble, pos: at.clone(), yaw: rnd(-1.4, 1.4), target: null, cell: null, state: drop ? 'drop' : 'wander', t: 0, wait: rnd(0.5, 2), food: 0.7, egg: rnd(0, 0.4), dropV: 0, size }
+    if (drop) c.pos.y = 6
+    root.position.copy(c.pos)
+    root.rotation.y = c.yaw
     this.chickens.push(c)
   }
 
+  private play(c: Chicken, m: Move, rate = 1) {
+    c.moves[m].timeScale = rate
+    if (c.now === m) return
+    c.moves[m].reset().fadeIn(0.18).play()
+    c.moves[c.now].fadeOut(0.18)
+    c.now = m
+  }
+
   private randomFieldPoint() {
-    return new THREE.Vector3(rnd(FX0 + 0.5, FX0 + FW - 0.5), GROUND, rnd(FZ0 + 0.5, FZ0 + FH - 0.5))
+    return new THREE.Vector3(rnd(FX0 + 0.5, FX0 + FW - 0.5), 0, rnd(FZ0 + 0.5, FZ0 + FH - 0.5))
   }
 
   private nearestGrass(p: THREE.Vector3) {
     let best: Cell | null = null
     let bd = Infinity
     for (const cell of this.cells) {
-      if (cell.amount < 0.25) continue
-      if (this.chickens.some((o) => o.cell === cell)) continue
+      if (cell.amount < 0.25 || this.chickens.some((o) => o.cell === cell)) continue
       const d = Math.hypot(cell.x - p.x, cell.z - p.z)
       if (d < bd) {
         bd = d
@@ -604,54 +491,50 @@ export class FarmScene {
 
   private updateChicken(c: Chicken, dt: number) {
     c.t += dt
-    let moving = false
+    c.root.scale.setScalar(c.size)
     if (c.state === 'drop') {
-      c.dropV -= 22 * dt
+      // Flutters down into the field.
+      this.play(c, 'Walk', 3)
+      c.dropV = Math.max(-5, c.dropV - 12 * dt)
       c.pos.y += c.dropV * dt
-      if (c.pos.y <= GROUND) {
-        c.pos.y = GROUND
-        if (c.dropV < -4) {
-          c.dropV = -c.dropV * 0.35
-          this.dust(c.pos, 8)
-        } else {
-          c.dropV = 0
-          c.state = 'wander'
-        }
+      if (c.pos.y <= 0) {
+        c.pos.y = 0
+        c.state = 'wander'
+        this.dust(c.pos, 7)
       }
     } else {
       c.food = Math.max(0, c.food - dt * 0.05)
       const hungry = c.food <= 0.001
       c.bubble.visible = hungry
-      if (hungry) c.bubble.position.y = 1.25 + Math.sin(this.time * 6) * 0.06
       if (!hungry && c.food > 0.25) c.egg += dt * 0.075
-      if (c.egg >= 1 && c.state !== 'eat') {
+      if (c.egg >= 1 && c.state !== 'eat' && c.state !== 'lay') {
         c.state = 'lay'
         c.t = 0
-        c.egg = 0
       }
       if (c.state === 'lay') {
-        const k = c.t / 0.9
-        c.wings.forEach((w, i) => (w.rotation.z = (i ? -1 : 1) * Math.abs(Math.sin(c.t * 22)) * 0.9))
-        c.body.scale.set(1 + Math.sin(k * Math.PI) * 0.15, 1 - Math.sin(k * Math.PI) * 0.15, 1 + Math.sin(k * Math.PI) * 0.1)
+        const k = Math.min(1, c.t / 1.1)
+        this.play(c, 'Idle1', 1.6)
+        const s = Math.sin(k * Math.PI)
+        c.root.scale.set(c.size * (1 + s * 0.08), c.size * (1 - s * 0.24), c.size * (1 + s * 0.06))
         if (k >= 1) {
-          c.wings.forEach((w) => (w.rotation.z = 0))
-          c.body.scale.set(1, 1, 1)
-          const back = new THREE.Vector3(-Math.sin(c.yaw) * 0.45, 0, -Math.cos(c.yaw) * 0.45)
-          this.layEgg(c.pos.clone().add(back))
+          c.egg = 0
+          this.layEgg(c.pos.clone().add(new THREE.Vector3(-Math.sin(c.yaw) * 0.42, 0, -Math.cos(c.yaw) * 0.42)))
           c.state = 'wander'
           c.target = null
+          c.cell = null
         }
       } else if (c.state === 'eat' && c.cell) {
+        this.play(c, 'Eating', 1.5)
         const eat = Math.min(c.cell.amount, dt * 0.32)
         c.cell.amount -= eat
         c.cell.target = c.cell.amount
         c.food = Math.min(1, c.food + eat * 1.8)
-        c.head.rotation.x = 0.7 + Math.abs(Math.sin(c.t * 9)) * 0.6
         if (c.food >= 1 || c.cell.amount < 0.05) {
+          c.cell.target = Math.min(c.cell.target, c.cell.amount < 0.05 ? 0 : 1)
           c.cell = null
           c.state = 'wander'
           c.target = null
-          c.head.rotation.x = 0
+          c.t = 0
         }
       } else {
         if (c.food < 0.6 && c.state !== 'seek') {
@@ -659,7 +542,7 @@ export class FarmScene {
           if (g) {
             c.cell = g
             c.state = 'seek'
-            c.target = new THREE.Vector3(g.x + rnd(-0.2, 0.2), GROUND, g.z + rnd(-0.2, 0.2))
+            c.target = new THREE.Vector3(g.x + rnd(-0.2, 0.2), 0, g.z + rnd(-0.2, 0.2))
           }
         }
         if (c.state === 'seek' && c.cell && c.cell.amount < 0.1) {
@@ -668,188 +551,218 @@ export class FarmScene {
           c.target = null
         }
         if (!c.target) {
-          if (c.t > rnd(1, 3)) {
+          this.play(c, 'Idle1')
+          if (c.t > c.wait) {
             c.target = this.randomFieldPoint()
-            c.t = 0
+            c.wait = rnd(1.5, 4)
           }
-          c.head.rotation.x = Math.max(0, Math.sin(this.time * 2 + c.phase) * 0.3)
         } else {
-          const d = new THREE.Vector3().subVectors(c.target, c.pos)
-          d.y = 0
+          const d = new THREE.Vector3().subVectors(c.target, c.pos).setY(0)
           const dist = d.length()
           if (dist < 0.08) {
             c.target = null
             c.t = 0
             if (c.state === 'seek' && c.cell) c.state = 'eat'
           } else {
-            const speed = (c.state === 'seek' ? 1.4 : 0.9) * (hungry ? 1.25 : 1)
+            const speed = (c.state === 'seek' ? 1.25 : 0.7) * (hungry ? 1.2 : 1)
+            this.play(c, 'Walk', speed * 3)
             d.normalize()
-            const want = Math.atan2(d.x, d.z)
-            let dy = want - c.yaw
-            dy = Math.atan2(Math.sin(dy), Math.cos(dy))
-            c.yaw += dy * Math.min(1, dt * 8)
-            c.pos.addScaledVector(d, Math.min(dist, speed * dt))
-            moving = true
+            const dy = Math.atan2(d.x, d.z) - c.yaw
+            c.yaw += Math.atan2(Math.sin(dy), Math.cos(dy)) * Math.min(1, dt * 7)
+            // Slow down while turning, as real birds do.
+            c.pos.addScaledVector(d, Math.min(dist, speed * dt * Math.max(0.25, Math.cos(dy))))
           }
         }
       }
+      // Keep a little room between hens.
+      for (const o of this.chickens) {
+        if (o === c || o.state === 'drop') continue
+        const dx = c.pos.x - o.pos.x
+        const dz = c.pos.z - o.pos.z
+        const l = Math.hypot(dx, dz)
+        if (l > 0.001 && l < 0.5) {
+          c.pos.x += (dx / l) * dt * 0.5
+          c.pos.z += (dz / l) * dt * 0.5
+        }
+      }
     }
-    // Walk cycle.
-    const w = moving ? Math.sin(this.time * 14 + c.phase) : 0
-    c.legs[0].rotation.x = w * 0.6
-    c.legs[1].rotation.x = -w * 0.6
-    c.body.position.y = moving ? Math.abs(w) * 0.05 : 0
-    c.body.rotation.z = moving ? w * 0.06 : 0
-    if (moving) c.head.position.z = 0.22 + Math.sin(this.time * 14 + c.phase) * 0.04
+    c.mixer.update(dt)
     c.root.position.copy(c.pos)
     c.root.rotation.y = c.yaw
+    c.bubble.position.set(c.pos.x, 1.15 + Math.sin(this.time * 5) * 0.04, c.pos.z)
   }
 
-  // ---- eggs and effects ---------------------------------------------------------
+  private updateGrazers(dt: number) {
+    const e = new THREE.Euler()
+    const q = new THREE.Quaternion()
+    const turn = (b: THREE.Object3D | undefined, x: number, y: number, z: number) => {
+      if (b) b.quaternion.copy(b.userData.rest as THREE.Quaternion).multiply(q.setFromEuler(e.set(x, y, z)))
+    }
+    for (const g of this.grazers) {
+      g.phase += dt
+      const t = g.phase
+      // Mostly head down eating, now and then looking up and around.
+      const want = Math.sin(t * 0.21) + Math.sin(t * 0.13 + 1) * 0.6 > (g.down ? -0.4 : 0.7) ? 1 : 0
+      g.bones.neck!.userData.k = THREE.MathUtils.damp((g.bones.neck!.userData.k as number) ?? g.down, want, 1.1, dt)
+      const k = inOut(THREE.MathUtils.clamp(g.bones.neck!.userData.k as number, 0, 1))
+      turn(g.bones.neck, k * 0.72 + Math.sin(t * 0.9) * 0.02, Math.sin(t * 0.37) * 0.14, 0)
+      turn(g.bones.head, k * 0.25 + Math.max(0, Math.sin(t * 5)) * 0.045 * k, Math.sin(t * 0.37 + 0.5) * 0.12 * (1 - k), 0)
+      const flick = Math.max(0, Math.sin(t * 0.8)) * Math.sin(t * 5.2)
+      turn(g.bones.tail, 0.05, 0, flick * 0.32)
+    }
+  }
 
-  private eggGeo = new THREE.SphereGeometry(0.19, 18, 14)
+  // ---- eggs and effects ------------------------------------------------------------
+
+  private eggGeo = new THREE.SphereGeometry(0.115, 20, 16).scale(1, 1.28, 1)
+  private eggMats: THREE.Material[] = []
+  private ringGeo = new THREE.RingGeometry(0.21, 0.27, 36)
+  private hitGeo = new THREE.SphereGeometry(0.42, 8, 6)
+
   private layEgg(p: THREE.Vector3) {
+    if (!this.eggMats.length) this.eggMats = ['#e3b98f', '#f3e6d3', '#d9a77c'].map((color) => weather(new THREE.MeshStandardMaterial({ color, roughness: 0.42 }), this.world.weather))
     const g = new THREE.Group()
-    const e = this.mesh(this.eggGeo, '#fff3d6', { rough: 0.35 })
-    e.scale.set(1, 1.3, 1)
-    e.position.y = 0.25
-    g.add(e)
-    const glow = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.4, 28), new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.85 }))
-    glow.rotation.x = -Math.PI / 2
-    glow.position.y = 0.02
-    g.add(glow)
-    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshBasicMaterial({ visible: false }))
-    hit.position.y = 0.2
-    g.add(hit)
+    const e = new THREE.Mesh(this.eggGeo, this.eggMats[Math.floor(Math.random() * 3)])
+    e.position.y = 0.11
+    e.rotation.z = 1.15
+    e.castShadow = e.receiveShadow = true
+    const ring = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: '#ffd45e', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }))
+    ring.rotation.x = -Math.PI / 2
+    ring.position.y = 0.05
+    const hit = new THREE.Mesh(this.hitGeo, new THREE.MeshBasicMaterial({ visible: false }))
+    hit.position.y = 0.15
+    g.add(e, ring, hit)
+    p.x = THREE.MathUtils.clamp(p.x, FX0 + 0.3, FX0 + FW - 0.3)
+    p.z = THREE.MathUtils.clamp(p.z, FZ0 + 0.3, FZ0 + FH - 0.3)
     g.position.copy(p)
-    g.position.y = GROUND
+    g.rotation.y = rnd(0, 6)
     this.scene.add(g)
-    this.eggs.push({ mesh: g, hit, born: this.time, fly: -1, from: new THREE.Vector3() })
-    this.sparkle(p, '#fde047', 6)
+    this.eggs.push({ mesh: g, hit, ring, born: this.time, fly: -1, from: new THREE.Vector3() })
   }
 
   private textSprite(text: string, bg: string | null, fg: string) {
     const cv = document.createElement('canvas')
     cv.width = 256
     cv.height = 128
-    const ctx = cv.getContext('2d')!
+    const c = cv.getContext('2d')!
     if (bg) {
-      ctx.fillStyle = bg
-      ctx.beginPath()
-      ctx.arc(128, 64, 56, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = '#fff'
-      ctx.lineWidth = 8
-      ctx.stroke()
+      c.fillStyle = bg
+      c.beginPath()
+      c.arc(128, 64, 54, 0, Math.PI * 2)
+      c.fill()
+      c.strokeStyle = '#fff'
+      c.lineWidth = 8
+      c.stroke()
     }
-    ctx.font = 'bold 64px "Baloo 2", system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
+    c.font = 'bold 66px "Baloo 2", system-ui, sans-serif'
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
     if (!bg) {
-      ctx.lineWidth = 10
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)'
-      ctx.strokeText(text, 128, 68)
+      c.lineWidth = 9
+      c.strokeStyle = 'rgba(30,18,6,.7)'
+      c.strokeText(text, 128, 70)
     }
-    ctx.fillStyle = fg
-    ctx.fillText(text, 128, 68)
+    c.fillStyle = fg
+    c.fillText(text, 128, 70)
     const tex = new THREE.CanvasTexture(cv)
     tex.colorSpace = THREE.SRGBColorSpace
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }))
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false, fog: false }))
     sp.renderOrder = 10
     return sp
   }
 
-  private floatText(text: string, at: THREE.Vector3, color = '#fde047') {
+  private floatText(text: string, at: THREE.Vector3, color = '#ffe08a') {
     const sp = this.textSprite(text, null, color)
-    sp.scale.set(1.6, 0.8, 1)
-    sp.position.copy(at).add(new THREE.Vector3(0, 1, 0))
-    this.scene.add(sp)
-    const y0 = sp.position.y
-    this.fx.push({ obj: sp, t: 0, life: 1.3, update: (k) => {
-      sp.position.y = y0 + ease(k) * 1.4
-      ;(sp.material as THREE.SpriteMaterial).opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
-      const s = 1 + back(Math.min(1, k * 4)) * 0.2
-      sp.scale.set(1.6 * s, 0.8 * s, 1)
-    } })
+    const y = at.y + 1
+    sp.position.set(at.x, y, at.z)
+    this.addFx(sp, 1.4, (k) => {
+      sp.position.y = y + ease(k) * 1.3
+      sp.material.opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
+      sp.scale.set(1.7, 0.85, 1)
+    })
   }
 
-  private puffGeo = new THREE.IcosahedronGeometry(0.15, 0)
-  private dust(at: THREE.Vector3, n: number, color = '#e7d3a1') {
+  private addFx(obj: THREE.Object3D, life: number, update: Fx['update']) {
+    this.scene.add(obj)
+    this.fx.push({ obj, t: 0, life, update })
+    update(0, 0)
+  }
+
+  /** One soft puff that grows, drifts with the wind and fades. */
+  private puff(at: THREE.Vector3, color: string, o: { size: number; grow: number; life: number; alpha: number; v: THREE.Vector3 }) {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.soft, color, transparent: true, depthWrite: false, opacity: 0, rotation: rnd(0, 6) }))
+    m.position.copy(at)
+    this.addFx(m, o.life, (k, dt) => {
+      m.position.addScaledVector(o.v, dt)
+      m.position.x += k * dt * 0.5
+      m.scale.setScalar(o.size + o.grow * ease(k))
+      m.material.opacity = o.alpha * Math.min(1, k * 6) * (1 - k)
+    })
+  }
+  private dust(at: THREE.Vector3, n: number, color = '#b59468') {
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(this.puffGeo, new THREE.MeshStandardMaterial({ color, transparent: true, flatShading: true }))
-      const a = (i / n) * Math.PI * 2
-      const v = new THREE.Vector3(Math.cos(a), rnd(0.4, 1), Math.sin(a)).multiplyScalar(rnd(0.8, 1.6))
-      m.position.copy(at).setY(GROUND + 0.1)
-      this.scene.add(m)
-      this.fx.push({ obj: m, t: 0, life: 0.7, update: (k, dt) => {
-        m.position.addScaledVector(v, dt * (1 - k))
-        m.scale.setScalar(1 + k * 2)
-        ;(m.material as THREE.MeshStandardMaterial).opacity = 1 - k
-      } })
+      const a = (i / n) * Math.PI * 2 + rnd(0, 0.5)
+      this.puff(at.clone().setY(0.12), color, { size: 0.2, grow: 0.75, life: rnd(0.7, 1.1), alpha: 0.55, v: new THREE.Vector3(Math.cos(a) * 0.7, rnd(0.15, 0.5), Math.sin(a) * 0.7) })
     }
   }
 
-  private sparkle(at: THREE.Vector3, color: string, n: number) {
-    for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), new THREE.MeshBasicMaterial({ color, transparent: true }))
-      const v = new THREE.Vector3(rnd(-1, 1), rnd(1.5, 3), rnd(-1, 1))
-      m.position.copy(at).setY(GROUND + 0.3)
-      this.scene.add(m)
-      this.fx.push({ obj: m, t: 0, life: 0.9, update: (k, dt) => {
-        v.y -= 6 * dt
-        m.position.addScaledVector(v, dt)
-        m.rotation.y += dt * 8
-        ;(m.material as THREE.MeshBasicMaterial).opacity = 1 - k
-      } })
-    }
-  }
-
+  private dropGeo = new THREE.SphereGeometry(0.045, 8, 6)
+  private dropMat = new THREE.MeshStandardMaterial({ color: '#cfe8f2', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.75 })
+  /** Water flies from the well in a stream and rains down on the square. */
   private splash(at: THREE.Vector3) {
-    // Water drops fly from the well to the cell.
-    for (let i = 0; i < 6; i++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.1, transparent: true }))
-      const from = WELL.clone().setY(GROUND + 1.2)
-      const to = at.clone().add(new THREE.Vector3(rnd(-0.3, 0.3), 0.1, rnd(-0.3, 0.3)))
-      this.scene.add(m)
-      const delay = i * 0.04
-      this.fx.push({ obj: m, t: 0, life: 0.75 + delay, update: (k0) => {
-        const k = Math.max(0, (k0 * (0.75 + delay) - delay) / 0.75)
-        m.position.lerpVectors(from, to, k)
-        m.position.y += Math.sin(k * Math.PI) * 2.4
-        ;(m.material as THREE.MeshStandardMaterial).opacity = k >= 1 ? 0 : 1
-      } })
+    const from = WELL.clone().setY(1.3)
+    for (let i = 0; i < 34; i++) {
+      const m = new THREE.Mesh(this.dropGeo, this.dropMat)
+      const to = at.clone().add(new THREE.Vector3(rnd(-0.45, 0.45), 0, rnd(-0.45, 0.45)))
+      const wait = i * 0.012 + rnd(0, 0.05)
+      const life = 0.75 + wait
+      const h = rnd(2, 2.5)
+      const s = rnd(0.6, 1.5)
+      this.addFx(m, life, (k) => {
+        const u = Math.max(0, (k * life - wait) / 0.75)
+        m.visible = u > 0
+        m.position.lerpVectors(from, to, u)
+        m.position.y = from.y * (1 - u) + Math.sin(u * Math.PI) * h
+        m.scale.set(s, s * 1.7, s)
+      })
     }
   }
 
+  private coinGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.03, 24)
+  private coinMat = new THREE.MeshStandardMaterial({ color: '#e8b33a', metalness: 1, roughness: 0.28 })
   private coinBurst(at: THREE.Vector3, n: number) {
-    const geo = new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16)
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.8, roughness: 0.25, emissive: '#78350f', emissiveIntensity: 0.3, transparent: true }))
-      m.rotation.x = Math.PI / 2
-      const v = new THREE.Vector3(rnd(-1.2, 1.2), rnd(3, 5), rnd(-1.2, 1.2))
-      m.position.copy(at).setY(GROUND + 1)
-      this.scene.add(m)
-      this.fx.push({ obj: m, t: 0, life: 1.2, update: (k, dt) => {
-        v.y -= 7 * dt
+      const m = new THREE.Mesh(this.coinGeo, this.coinMat)
+      m.castShadow = true
+      const v = new THREE.Vector3(rnd(-1.2, 1.2), rnd(3.2, 5), rnd(-0.4, 1.4))
+      m.position.copy(at).setY(1.2)
+      const spin = rnd(6, 13)
+      this.addFx(m, 1.25, (k, dt) => {
+        v.y -= 8 * dt
         m.position.addScaledVector(v, dt)
-        m.rotation.z += dt * 12
-        ;(m.material as THREE.MeshStandardMaterial).opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
-      } })
+        if (m.position.y < 0.1) {
+          m.position.y = 0.1
+          v.y *= -0.4
+        }
+        m.rotation.x += dt * spin
+        m.rotation.z += dt * 3
+        m.scale.setScalar(k < 0.75 ? 1 : Math.max(0.01, 1 - (k - 0.75) * 4))
+      })
     }
   }
 
-  // ---- actions -------------------------------------------------------------------
+  // ---- actions -----------------------------------------------------------------------
 
   buyChicken() {
-    if (this.won) return
-    if (this.coins < CHICKEN_PRICE) return this.onToast(`A chicken costs 🪙${CHICKEN_PRICE}. Sell some eggs first!`)
+    if (this.won || !this.world) return
+    if (this.coins < CHICKEN_PRICE) return this.onToast(`A hen costs 🪙${CHICKEN_PRICE}. Sell some eggs first!`)
     this.coins -= CHICKEN_PRICE
     this.addChicken(this.randomFieldPoint(), true)
     this.emit(true)
   }
 
   sell() {
-    if (this.selling >= 0) return
+    if (this.selling >= 0 || !this.world) return
     if (!this.stored) return this.onToast('No eggs in the store yet. Tap eggs to collect them.')
     this.sellCount = this.stored
     this.stored = 0
@@ -859,204 +772,167 @@ export class FarmScene {
   }
 
   private updateCrates() {
-    this.storeCrates.forEach((c, i) => {
+    this.crates.forEach((c, i) => {
       const show = i < Math.ceil(this.stored / 2)
       if (show && !c.visible) {
         c.visible = true
-        c.scale.setScalar(0.01)
         this.fx.push({ obj: new THREE.Object3D(), t: 0, life: 0.4, update: (k) => c.scale.setScalar(Math.max(0.01, back(k))) })
       } else if (!show) c.visible = false
     })
   }
 
-  private water1(cell: Cell) {
-    if (this.water <= 0) {
-      this.onToast('The well is empty. It refills in a moment 💧')
-      return
-    }
+  private waterCell(cell: Cell) {
+    if (this.water <= 0) return this.onToast('The well is empty. It refills in a moment 💧')
     this.water--
     this.bucketAnim = 1
-    this.splash(new THREE.Vector3(cell.x, GROUND, cell.z))
-    window.setTimeout(() => {
+    this.splash(new THREE.Vector3(cell.x, 0, cell.z))
+    cell.target = 0.61 // booked, so a second tap does not waste water
+    const id = window.setTimeout(() => {
+      this.timers.delete(id)
       cell.target = 1
-      this.sparkle(new THREE.Vector3(cell.x, GROUND, cell.z), '#86efac', 5)
-    }, 700)
+      cell.wet = 1
+    }, 750 / this.speed)
+    this.timers.add(id)
     this.emit(true)
   }
 
-  // ---- input ---------------------------------------------------------------------
+  // ---- input -------------------------------------------------------------------------
 
-  private setPtr(e: PointerEvent) {
+  private aim(e: PointerEvent) {
     const r = this.renderer.domElement.getBoundingClientRect()
     this.ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
     this.ray.setFromCamera(this.ptr, this.camera)
-  }
-
-  private cellAt(): Cell | null {
+    const egg = this.eggs.find((x) => x.fly < 0 && this.ray.intersectObject(x.hit).length) ?? null
+    let cell: Cell | null = null
     const p = new THREE.Vector3()
-    if (!this.ray.ray.intersectPlane(this.groundPlane, p)) return null
-    const c = Math.floor(p.x - FX0)
-    const r = Math.floor(p.z - FZ0)
-    if (c < 0 || r < 0 || c >= FW || r >= FH) return null
-    return this.cells[r * FW + c]
+    if (!egg && this.ray.ray.intersectPlane(this.ground, p)) {
+      const c = Math.floor(p.x - FX0)
+      const r2 = Math.floor(p.z - FZ0)
+      if (c >= 0 && r2 >= 0 && c < FW && r2 < FH) cell = this.cells[r2 * FW + c]
+    }
+    return { egg, cell }
   }
 
   private onMove = (e: PointerEvent) => {
-    this.setPtr(e)
-    const egg = this.eggs.some((x) => x.fly < 0 && this.ray.intersectObject(x.hit).length)
-    const cell = egg ? null : this.cellAt()
-    this.renderer.domElement.style.cursor = egg ? 'pointer' : cell ? 'crosshair' : 'grab'
-    this.hover.visible = !!cell
+    if (e.pointerType === 'touch') return
+    const { egg, cell } = this.aim(e)
+    this.renderer.domElement.style.cursor = egg || cell ? 'pointer' : 'grab'
+    this.hover.visible = !!cell && !e.buttons
     if (cell) {
-      this.hover.position.set(cell.x, GROUND + 0.09, cell.z)
-      ;(this.hover.material as THREE.MeshBasicMaterial).color.set(this.water > 0 ? '#38bdf8' : '#f87171')
+      this.hover.position.set(cell.x, 0.05, cell.z)
+      ;(this.hover.material as THREE.MeshBasicMaterial).color.set(this.water > 0 ? '#dff4ff' : '#ffb4a2')
     }
   }
-
+  private onLeave = () => {
+    this.hover.visible = false
+  }
   private onDown = (e: PointerEvent) => {
-    this.downAt = { x: e.clientX, y: e.clientY }
+    this.downAt = e.isPrimary ? { x: e.clientX, y: e.clientY } : null
   }
-
   private onUp = (e: PointerEvent) => {
-    if (!this.downAt || Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) > 8) return
+    const d = this.downAt
     this.downAt = null
-    if (this.won) return
-    this.setPtr(e)
-    const hit = this.eggs.find((x) => x.fly < 0 && this.ray.intersectObject(x.hit).length)
-    if (hit) {
-      hit.fly = 0
-      hit.from.copy(hit.mesh.position)
-      hit.mesh.children[1].visible = false
-      return
-    }
-    const cell = this.cellAt()
-    if (cell) {
+    if (!d || e.button || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || this.won || this.paused) return
+    const { egg, cell } = this.aim(e)
+    if (egg) {
+      egg.fly = 0
+      egg.from.copy(egg.mesh.position)
+      egg.ring.visible = false
+    } else if (cell) {
       if (cell.target > 0.6) this.onToast('There is grass here already 🌱')
-      else this.water1(cell)
+      else this.waterCell(cell)
     }
   }
 
-  // ---- loop ----------------------------------------------------------------------
+  // ---- loop ----------------------------------------------------------------------------
 
-  private resize() {
-    const w = this.host.clientWidth
-    const h = this.host.clientHeight
+  private resize(first = false) {
+    const w = Math.max(1, this.host.clientWidth)
+    const h = Math.max(1, this.host.clientHeight)
     this.renderer.setSize(w, h)
-    this.camera.aspect = w / Math.max(1, h)
-    // Pull back on narrow screens so the whole island fits.
-    // Narrow screens: widen the lens and step back so the whole island fits.
-    const a = w / Math.max(1, h)
-    this.camera.fov = a < 1 ? 42 : 34
+    const a = w / h
+    this.camera.aspect = a
+    this.camera.fov = a < 0.8 ? 46 : a < 1.2 ? 38 : 32
     this.camera.updateProjectionMatrix()
-    const f = Math.min(1.65, Math.max(1, 1.45 / a))
-    const off = new THREE.Vector3(0.5, 25.5, 28.9).multiplyScalar(f)
-    this.camera.position.copy(this.controls.target).add(off)
-    this.controls.maxDistance = 46 * f
+    // Far enough back for the working part of the farm to fill the width.
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
+    const fit = Math.max(a < 0.8 ? 6.2 / (half * a) : 12.6 / (half * a), 7.4 / half)
+    this.controls.maxDistance = Math.max(34, fit * 1.25)
+    if (!first) return
+    this.controls.target.set(a < 0.8 ? 0.6 : 1.2, 0.3, a < 0.8 ? 1 : 0.9)
+    this.camera.position.copy(this.controls.target).add(new THREE.Vector3(0.26, 0.62, 0.86).setLength(Math.min(fit, this.controls.maxDistance)))
+    this.controls.update()
   }
 
   private emit(force = false) {
     if (!force && this.time - this.lastEmit < 0.25) return
     this.lastEmit = this.time
     this.onState({
-      coins: this.coins,
-      stored: this.stored,
-      water: this.water,
-      maxWater: this.maxWater,
-      chickens: this.chickens.length,
-      hungry: this.chickens.filter((c) => c.bubble.visible).length,
-      selling: this.selling >= 0,
-      goal: this.goal,
-      time: this.time,
-      won: this.won,
+      coins: this.coins, stored: this.stored, water: this.water, maxWater: this.maxWater, chickens: this.chickens.length,
+      hungry: this.chickens.filter((c) => c.bubble.visible).length, selling: this.selling >= 0, goal: this.goal, time: this.time, won: this.won,
     })
   }
 
-  private loop = () => {
-    this.raf = requestAnimationFrame(this.loop)
-    const dt = Math.min(0.05, this.clock.getDelta()) * this.speed
-    this.time += dt
-    const t = this.time
-
-    // Grass grows towards its target and sways.
-    const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    const e = new THREE.Euler()
-    const s = new THREE.Vector3()
-    const p = new THREE.Vector3()
-    for (const cell of this.cells) {
-      cell.amount += (cell.target - cell.amount) * Math.min(1, dt * (cell.target > cell.amount ? 2.2 : 8))
-      for (const id of cell.blades) {
-        const b = this.bladeBase[id]
-        const h = cell.amount * b.h
-        e.set(b.lean + Math.sin(t * 2.2 + b.x * 1.3 + b.z) * 0.12, b.rot, Math.cos(t * 1.7 + b.z) * 0.1)
-        q.setFromEuler(e)
-        s.set(1, Math.max(0.001, h), 1)
-        p.set(b.x, GROUND + 0.07, b.z)
-        m.compose(p, q, h < 0.02 ? s.set(0.001, 0.001, 0.001) : s)
-        this.blades.setMatrixAt(id, m)
-      }
-    }
-    this.blades.instanceMatrix.needsUpdate = true
-
-    for (const c of this.chickens) this.updateChicken(c, dt)
-
-    // Eggs: bob, and fly to the store when collected.
+  private updateEggs(dt: number) {
     for (let i = this.eggs.length - 1; i >= 0; i--) {
       const egg = this.eggs[i]
-      const age = t - egg.born
       if (egg.fly < 0) {
-        const pop = Math.min(1, age * 3)
-        egg.mesh.scale.setScalar(back(pop))
-        egg.mesh.children[0].rotation.z = Math.sin(t * 4 + i) * 0.12
-        const ring = egg.mesh.children[1] as THREE.Mesh
-        ring.scale.setScalar(1 + Math.sin(t * 5) * 0.12)
-      } else {
-        egg.fly += dt / 0.8
-        const k = Math.min(1, egg.fly)
-        egg.mesh.position.lerpVectors(egg.from, STORE_DOOR, ease(k))
-        egg.mesh.position.y = GROUND + Math.sin(k * Math.PI) * 3
-        egg.mesh.rotation.z += dt * 10
-        egg.mesh.scale.setScalar(1 - k * 0.5)
-        if (k >= 1) {
-          this.scene.remove(egg.mesh)
-          this.eggs.splice(i, 1)
-          this.stored++
-          this.updateCrates()
-          this.floatText('+1 🥚', STORE_DOOR, '#ffffff')
-          this.emit(true)
-        }
+        egg.mesh.scale.setScalar(Math.max(0.01, back(Math.min(1, (this.time - egg.born) * 3))))
+        egg.ring.scale.setScalar(1 + Math.sin(this.time * 4 + i) * 0.1)
+        continue
       }
+      egg.fly += dt / 0.8
+      const k = Math.min(1, egg.fly)
+      egg.mesh.position.lerpVectors(egg.from, STORE_DOOR, inOut(k))
+      egg.mesh.position.y = STORE_DOOR.y * k + Math.sin(k * Math.PI) * 2.6
+      egg.mesh.rotation.x += dt * 7
+      if (k < 1) continue
+      this.scene.remove(egg.mesh)
+      this.eggs.splice(i, 1)
+      this.stored++
+      this.updateCrates()
+      this.floatText('+1 🥚', STORE_DOOR, '#ffffff')
+      this.emit(true)
     }
+  }
 
-    // Truck trip: drive out along the road, vanish, come back with coins.
-    if (this.selling >= 0) {
-      this.selling += dt
-      const k = this.selling
-      const out = 5.5
-      let x = TRUCK_HOME.x
-      if (k < 1.6) x = TRUCK_HOME.x + ease(k / 1.6) * out
-      else if (k < 3.2) x = TRUCK_HOME.x + out
-      else if (k < 4.8) x = TRUCK_HOME.x + out - ease((k - 3.2) / 1.6) * out
-      this.truck.position.x = x
-      const away = k > 1.3 && k < 3.5
-      this.truck.visible = !away
-      this.truck.children[0].position.y = 0.45 + Math.abs(Math.sin(k * 18)) * 0.04
-      this.wheels.forEach((w) => (w.rotation.y += dt * (k < 4.8 ? 10 : 0)))
-      if (k > 1.6 && k < 1.6 + dt) this.dust(this.truck.position, 6)
-      if (k >= 4.8) {
-        this.selling = -1
-        this.truck.visible = true
-        this.truck.position.copy(TRUCK_HOME)
-        const gain = this.sellCount * EGG_PRICE
-        this.coins += gain
-        this.coinBurst(TRUCK_HOME, Math.min(14, 4 + this.sellCount))
-        this.floatText(`+${gain} 🪙`, TRUCK_HOME)
-        if (this.coins >= this.goal && !this.won) this.won = true
-        this.emit(true)
-      }
-    }
+  /** The truck drives off to the right and comes back round from the left. */
+  private updateTruck(dt: number) {
+    if (this.selling < 0) return
+    const was = this.truck.position.x
+    this.selling += dt
+    const k = this.selling
+    const far = 46
+    let x = TRUCK_HOME.x
+    if (k < 2.1) x += Math.pow(k / 2.1, 2) * far
+    else if (k < 2.7) x = -44
+    else if (k < 4.8) x = -44 + (1 - Math.pow(1 - (k - 2.7) / 2.1, 2)) * (44 + TRUCK_HOME.x)
+    this.truck.visible = k < 2.1 || k > 2.7
+    const v = Math.max(0, x - was)
+    this.truck.position.x = x
+    for (const w of this.wheels) w.rotation.x += v / 0.27
+    this.truckBody.position.y = v > 0 ? Math.sin(k * 31) * 0.012 : 0
+    this.truckBody.rotation.x = THREE.MathUtils.damp(this.truckBody.rotation.x, k < 1 ? -0.025 : k > 3.8 && k < 4.7 ? 0.03 : 0, 8, dt)
+    if (v > 0.03 && this.frame % 2 === 0) this.puff(new THREE.Vector3(x - 1.4, 0.2, TRUCK_HOME.z + rnd(-0.6, 0.6)), '#c4a479', { size: 0.4, grow: 1.7, life: 1.4, alpha: 0.42, v: new THREE.Vector3(rnd(-0.5, 0.2), 0.5, rnd(-0.3, 0.3)) })
+    if (k < 4.8) return
+    this.selling = -1
+    this.truck.visible = true
+    this.truck.position.copy(TRUCK_HOME)
+    this.truckBody.rotation.x = this.truckBody.position.y = 0
+    const gain = this.sellCount * EGG_PRICE
+    this.coins += gain
+    this.coinBurst(TRUCK_HOME, Math.min(16, 5 + this.sellCount))
+    this.floatText(`+${gain} 🪙`, TRUCK_HOME)
+    if (this.coins >= this.goal) this.won = true
+    this.emit(true)
+  }
 
-    // Well refills slowly; bucket dips when used.
+  private step(dt: number) {
+    this.time += dt
+    this.growField(dt)
+    for (const c of this.chickens) this.updateChicken(c, dt)
+    this.updateEggs(dt)
+    this.updateTruck(dt)
     if (this.water < this.maxWater) {
       this.refill += dt
       if (this.refill > 2.5) {
@@ -1065,51 +941,102 @@ export class FarmScene {
         this.emit(true)
       }
     }
-    if (this.bucketAnim > 0) {
-      this.bucketAnim = Math.max(0, this.bucketAnim - dt * 1.6)
-      this.bucket.position.y = 1.0 - Math.sin(this.bucketAnim * Math.PI) * 0.6
-    }
+  }
 
-    // Ambient life.
-    this.windmill.rotation.z -= dt * 1.2
-    for (const c of this.clouds) {
-      c.position.x += dt * c.userData.speed
-      if (c.position.x > 24) c.position.x = -24
-    }
-    this.trees.forEach((g, i) => (g.rotation.z = Math.sin(t * 1.3 + i) * 0.015))
-    for (let i = this.fx.length - 1; i >= 0; i--) {
-      const f = this.fx[i]
-      f.t += dt
-      const k = Math.min(1, f.t / f.life)
-      f.update(k, dt)
-      if (k >= 1) {
+  private smokeAt = 0
+  private loop = (now: number) => {
+    this.raf = requestAnimationFrame(this.loop)
+    const real = Math.min(0.05, Math.max(0, (now - this.last) / 1000))
+    this.adapt(now - this.last)
+    this.last = now
+    this.frame++
+    if (!this.paused) {
+      const dt = real * this.speed
+      // Fast-forward in small steps, so nothing skips.
+      const n = Math.ceil(dt / 0.05)
+      if (!this.won) for (let i = 0; i < n; i++) this.step(dt / n)
+      this.world.update((now / 1000) % 5000)
+      this.updateGrazers(real)
+      this.rooster?.mixer.update(real)
+      if (this.bucketAnim > 0) {
+        this.bucketAnim = Math.max(0, this.bucketAnim - real * 1.1)
+        this.hangBucket(Math.sin(this.bucketAnim * Math.PI))
+      }
+      if (now - this.smokeAt > 420) {
+        this.smokeAt = now
+        this.puff(this.chimney.clone(), '#d6d3cd', { size: 0.25, grow: 1.6, life: 4.5, alpha: 0.4, v: new THREE.Vector3(0.28, 0.62, -0.05) })
+      }
+      for (let i = this.fx.length - 1; i >= 0; i--) {
+        const f = this.fx[i]
+        f.t += dt
+        const k = Math.min(1, f.t / f.life)
+        f.update(k, dt)
+        if (k < 1) continue
         this.scene.remove(f.obj)
+        if (f.obj instanceof THREE.Sprite) {
+          if (f.obj.material.map !== this.soft) f.obj.material.map?.dispose()
+          f.obj.material.dispose()
+        }
         this.fx.splice(i, 1)
       }
     }
-
     this.controls.update()
+    this.keepInside()
+    // Shadows are the costly part: refresh them less often on weaker devices.
+    this.renderer.shadowMap.needsUpdate = this.frame % (this.quality === 'high' ? 1 : 2) === 0 || this.frame < 3
     this.renderer.render(this.scene, this.camera)
     this.emit()
   }
+  private chimney = new THREE.Vector3(1.5, 5.2, -0.55).applyMatrix4(place(LAYOUT.house.x, 0, LAYOUT.house.z, LAYOUT.house.ry))
+
+  /** Moving the view stops at the edge of the farm, so there is always land to look at. */
+  private keepInside() {
+    const t = this.controls.target
+    const x = THREE.MathUtils.clamp(t.x, -10, 10)
+    const z = THREE.MathUtils.clamp(t.z, -8, 6)
+    this.camera.position.x += x - t.x
+    this.camera.position.z += z - t.z
+    this.camera.position.y += 0.3 - t.y
+    t.set(x, 0.3, z)
+  }
+
+  /** On "Auto", draw fewer pixels when the device cannot keep up. */
+  private adapt(ms: number) {
+    if (!this.auto || this.paused || ms > 1000) return
+    this.slow.frames++
+    this.slow.ms += ms
+    if (this.slow.frames < 60) return
+    const avg = this.slow.ms / this.slow.frames
+    this.slow = { frames: 0, ms: 0 }
+    if (avg > 30 && this.pixels > 0.7) {
+      this.pixels = Math.max(0.7, this.pixels * 0.82)
+      this.renderer.setPixelRatio(this.pixels)
+    }
+  }
 
   dispose() {
+    this.dead = true
     cancelAnimationFrame(this.raf)
+    this.timers.forEach((t) => window.clearTimeout(t))
     this.ro.disconnect()
     this.controls.dispose()
     const el = this.renderer.domElement
     el.removeEventListener('pointermove', this.onMove)
     el.removeEventListener('pointerdown', this.onDown)
     el.removeEventListener('pointerup', this.onUp)
+    el.removeEventListener('pointerleave', this.onLeave)
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh
       mesh.geometry?.dispose()
-      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined
-      ;(Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => {
-        ;(x as THREE.MeshStandardMaterial).map?.dispose()
-        x.dispose()
-      })
+      for (const m of [mesh.material].flat() as (THREE.MeshStandardMaterial | undefined)[]) {
+        m?.map?.dispose()
+        m?.normalMap?.dispose()
+        m?.dispose()
+      }
     })
+    this.world?.sun.shadow.map?.dispose()
+    this.assets?.hdr.dispose()
+    if (this.assets) Object.values(this.assets.tex).forEach((t) => t.dispose())
     this.renderer.dispose()
     el.remove()
   }

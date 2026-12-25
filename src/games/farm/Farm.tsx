@@ -1,37 +1,71 @@
 import { useEffect, useRef, useState } from 'react'
-import { celebrate, formatTime, playSound } from '../../platform/sdk'
+import { createPortal } from 'react-dom'
+import { celebrate, formatTime, playSound, useGameSettings } from '../../platform/sdk'
 import type { FarmScene, FarmState } from './scene'
+import { FARM_DEFAULTS, type FarmPrefs } from './prefs'
 import './farm.css'
+
+const QUALITY: [FarmPrefs['quality'], string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']]
 
 export default function Farm() {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<FarmScene | null>(null)
+  const [prefs, setPrefs] = useGameSettings('farm', FARM_DEFAULTS)
   const [playing, setPlaying] = useState(false)
+  const [round, setRound] = useState(0)
   const [st, setSt] = useState<FarmState | null>(null)
   const [toast, setToast] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [isFull, setIsFull] = useState(false)
+
+  useEffect(() => {
+    const on = () => setIsFull(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+
+  // The game covers the whole page: stop the page behind it from scrolling.
+  useEffect(() => {
+    if (!playing) return
+    const old = document.documentElement.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    return () => {
+      document.documentElement.style.overflow = old
+    }
+  }, [playing])
 
   useEffect(() => {
     if (!playing || !host.current) return
     let dead = false
-    setLoading(true)
-    import('./scene').then(({ FarmScene }) => {
-      if (dead || !host.current) return
-      const sc = new FarmScene(host.current)
-      sc.onState = setSt
-      sc.onToast = (t) => {
-        setToast(t)
-        window.setTimeout(() => setToast(''), 2400)
-      }
-      scene.current = sc
-      setLoading(false)
-    })
+    let timer = 0
+    let mine: FarmScene | null = null
+    import('./scene')
+      .then(({ FarmScene }) => {
+        if (dead || !host.current) return
+        mine = new FarmScene(host.current, prefs.quality)
+        scene.current = mine
+        mine.onState = setSt
+        mine.onToast = (t) => {
+          setToast(t)
+          window.clearTimeout(timer)
+          timer = window.setTimeout(() => setToast(''), 2400)
+        }
+        return mine.load((p) => !dead && setProgress(p))
+      })
+      .then(() => !dead && setProgress(1))
+      .catch((e) => {
+        console.error(e)
+        if (!dead) setError(true)
+      })
     return () => {
       dead = true
-      scene.current?.dispose()
+      window.clearTimeout(timer)
+      mine?.dispose()
       scene.current = null
     }
-  }, [playing])
+  }, [playing, round, prefs.quality])
 
   const won = !!st?.won
   useEffect(() => {
@@ -41,23 +75,42 @@ export default function Farm() {
     }
   }, [won])
 
+  useEffect(() => {
+    scene.current?.setPaused(menu)
+  }, [menu])
+
+  const goFull = () => document.documentElement.requestFullscreen?.().catch(() => undefined)
+  const reset = () => {
+    setSt(null)
+    setToast('')
+    setError(false)
+    setProgress(0)
+    setMenu(false)
+  }
+  const start = () => {
+    reset()
+    setPlaying(true)
+    goFull()
+  }
+  const again = () => {
+    reset()
+    setRound((r) => r + 1)
+  }
+  const quit = () => {
+    reset()
+    setPlaying(false)
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined)
+  }
+
   if (!playing)
     return (
       <div className="mx-auto max-w-4xl space-y-6">
-        <div className="farm-hero relative overflow-hidden rounded-3xl p-6 text-white shadow-2xl sm:p-10">
+        <div style={{ backgroundImage: `linear-gradient(90deg, rgba(20,26,10,.78), rgba(20,26,10,.35) 55%, transparent), url(${import.meta.env.BASE_URL}farm/cover.webp)` }} className="farm-hero relative overflow-hidden rounded-3xl p-6 text-white shadow-2xl sm:p-10">
           <div className="relative z-10 max-w-md">
             <span className="rounded-full bg-white/25 px-3 py-1 text-xs font-bold">PREVIEW · demo level</span>
             <h1 className="mt-3 text-4xl font-extrabold sm:text-5xl" style={{ fontFamily: 'var(--font-display)' }}>Mind your Farm</h1>
             <p className="mt-2 text-white/90">Water the field, keep your hens happy, collect their eggs and send the truck to market. Reach 🪙 250 to finish the day.</p>
-            <button className="mt-5 rounded-2xl bg-amber-400 px-6 py-3 text-lg font-extrabold text-amber-950 shadow-lg transition hover:scale-105" onClick={() => setPlaying(true)}>🌱 Start the day</button>
-          </div>
-          <div className="farm-hero-art" aria-hidden>
-            <span className="fh-barn">🏡</span>
-            <span className="fh-hen h1">🐔</span>
-            <span className="fh-hen h2">🐔</span>
-            <span className="fh-egg">🥚</span>
-            <span className="fh-sun">☀️</span>
-            <span className="fh-cloud">☁️</span>
+            <button className="mt-5 rounded-2xl bg-amber-400 px-6 py-3 text-lg font-extrabold text-amber-950 shadow-lg transition hover:scale-105" onClick={start}>🌱 Start the day</button>
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-4">
@@ -74,49 +127,84 @@ export default function Farm() {
 
   const pct = st ? Math.min(100, (st.coins / st.goal) * 100) : 0
   const stars = st ? (st.time < 150 ? 3 : st.time < 240 ? 2 : 1) : 0
-  return (
-    <div className="farm-wrap">
-      <div ref={host} className="farm-stage">
-        {loading && <div className="absolute inset-0 grid place-items-center text-white/80">Building the farm…</div>}
-        {st && (
-          <>
-            <div className="farm-hud top">
-              <div className="farm-pill gold">🪙 <b>{st.coins}</b></div>
-              <div className="farm-goal">
-                <div className="flex justify-between text-[11px] font-bold"><span>Goal 🪙{st.goal}</span><span>⏱ {formatTime(st.time * 1000)}</span></div>
-                <div className="farm-bar"><i style={{ width: `${pct}%` }} /></div>
-              </div>
-              <div className="farm-pill blue" title="Water in the well">
-                {Array.from({ length: st.maxWater }, (_, i) => <span key={i} className={i < st.water ? '' : 'opacity-25'}>💧</span>)}
+  const ready = progress >= 1 && !!st
+  return createPortal(
+    <div className="farm-full" role="application" aria-label="Mind your Farm">
+      <div ref={host} className="farm-canvas" />
+      {!ready && (
+        <div className="farm-loading">
+          <p className="text-3xl font-extrabold" style={{ fontFamily: 'var(--font-display)' }}>Mind your Farm</p>
+          {error ? (
+            <>
+              <p>The farm could not be loaded. Check your connection and try again.</p>
+              <div className="flex gap-2"><button className="farm-btn" onClick={again}>Try again</button><button className="farm-btn plain" onClick={quit}>Leave</button></div>
+            </>
+          ) : (
+            <>
+              <div className="farm-bar w-64"><i style={{ width: `${Math.max(4, progress * 100)}%` }} /></div>
+              <p className="text-sm text-white/80">Waking up the animals…</p>
+            </>
+          )}
+        </div>
+      )}
+      {ready && (
+        <>
+          <div className="farm-hud top">
+            <button className="farm-icon" onClick={() => setMenu(true)} aria-label="Menu" title="Menu">☰</button>
+            <div className="farm-pill">🪙 <b>{st.coins}</b><span className="opacity-70">/ {st.goal}</span><span className="farm-bar w-16 sm:w-32"><i style={{ width: `${pct}%` }} /></span></div>
+            <div className="farm-pill">⏱ {formatTime(st.time * 1000)}</div>
+            <div className="farm-pill" title="Water in the well">💧 {st.water}<span className="opacity-70">/ {st.maxWater}</span></div>
+            <div className="farm-pill">🐔 {st.chickens}{st.hungry > 0 && <span className="text-amber-300">{st.hungry} hungry</span>}</div>
+          </div>
+          <div className="farm-zoom">
+            <button className="farm-icon" onClick={() => scene.current?.zoom(0.8)} aria-label="Zoom in">+</button>
+            <button className="farm-icon" onClick={() => scene.current?.zoom(1.25)} aria-label="Zoom out">−</button>
+          </div>
+          <div className="farm-hud bottom">
+            <button className="farm-btn" onClick={() => scene.current?.buyChicken()}>🐔 <span>Buy hen<small>🪙 30</small></span></button>
+            <button className="farm-btn sell" disabled={st.selling || !st.stored} onClick={() => scene.current?.sell()}>
+              🚚 <span>{st.selling ? 'At the market…' : `Sell ${st.stored} ${st.stored === 1 ? 'egg' : 'eggs'}`}<small>🪙 10 each</small></span>
+            </button>
+          </div>
+        </>
+      )}
+      {toast && !menu && <div className="farm-toast" role="status">{toast}</div>}
+      {menu && (
+        <div className="farm-shade" onClick={() => setMenu(false)}>
+          <div className="farm-panel" role="dialog" aria-label="Menu" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-2xl font-extrabold">Paused</h2>
+            <ul className="list-disc space-y-1 pl-5 text-left text-sm text-white/85">
+              <li>Tap the field to water it. Grass grows there.</li>
+              <li>Hens eat grass and lay eggs. Tap eggs to collect them.</li>
+              <li>Sell eggs with the truck and buy more hens.</li>
+              <li>Drag to turn, scroll or pinch to zoom, right-drag or two fingers to move.</li>
+            </ul>
+            <div>
+              <p className="mb-1 text-left text-sm font-semibold">Graphics <span className="font-normal text-white/60">(changing this restarts the day)</span></p>
+              <div className="grid grid-cols-4 gap-1.5">
+                {QUALITY.map(([k, l]) => <button key={k} className={`farm-chip ${prefs.quality === k ? 'on' : ''}`} onClick={() => { if (k !== prefs.quality) { reset(); setPrefs({ quality: k }) } }}>{l}</button>)}
               </div>
             </div>
-            <div className="farm-hud bottom">
-              <button className="farm-btn" onClick={() => scene.current?.buyChicken()}>
-                <span className="text-2xl">🐔</span>
-                <span>Buy hen<br /><small>🪙30</small></span>
-              </button>
-              <div className="farm-pill">🐔 {st.chickens}{st.hungry > 0 && <span className="ml-1 text-rose-300">· {st.hungry} hungry!</span>}</div>
-              <button className="farm-btn sell" disabled={st.selling} onClick={() => scene.current?.sell()}>
-                <span className="text-2xl">🚚</span>
-                <span>{st.selling ? 'On the road…' : <>Sell {st.stored} 🥚<br /><small>🪙10 each</small></>}</span>
-              </button>
-            </div>
-          </>
-        )}
-        {toast && <div className="farm-toast">{toast}</div>}
-        {won && st && (
-          <div className="farm-win page-in">
-            <p className="text-5xl">{'⭐'.repeat(stars)}{'☆'.repeat(3 - stars)}</p>
-            <h2 className="mt-2 text-3xl font-extrabold">Day complete!</h2>
-            <p className="text-white/85">You earned 🪙{st.coins} in {formatTime(st.time * 1000)}.</p>
-            <div className="mt-4 flex justify-center gap-2">
-              <button className="rounded-xl bg-amber-400 px-5 py-2 font-bold text-amber-950" onClick={() => { setPlaying(false); window.setTimeout(() => setPlaying(true)) }}>Play again</button>
-              <button className="rounded-xl bg-white/20 px-5 py-2 font-bold" onClick={() => setPlaying(false)}>Menu</button>
+            <button className="farm-btn w-full justify-center" onClick={() => setMenu(false)}>Resume</button>
+            <div className="grid grid-cols-2 gap-2">
+              {document.fullscreenEnabled && <button className="farm-btn plain justify-center" onClick={() => (isFull ? document.exitFullscreen() : goFull())}>{isFull ? 'Exit full screen' : 'Full screen'}</button>}
+              <button className="farm-btn plain justify-center" onClick={quit}>Leave farm</button>
             </div>
           </div>
-        )}
-      </div>
-      <p className="mt-2 text-center text-xs text-slate-500">Drag to turn the view · scroll or pinch to zoom · tap the field to water it · tap eggs to collect</p>
-    </div>
+        </div>
+      )}
+      {won && st && !menu && (
+        <div className="farm-shade">
+          <div className="farm-panel" role="dialog" aria-label="Day complete">
+            <p className="text-5xl">{'⭐'.repeat(stars)}{'☆'.repeat(3 - stars)}</p>
+            <h2 className="text-3xl font-extrabold">Day complete!</h2>
+            <p className="text-white/85">You earned 🪙{st.coins} in {formatTime(st.time * 1000)}.</p>
+            <button className="farm-btn w-full justify-center" onClick={again}>Play again</button>
+            <button className="farm-btn plain w-full justify-center" onClick={quit}>Leave farm</button>
+          </div>
+        </div>
+      )}
+    </div>,
+    document.body,
   )
 }

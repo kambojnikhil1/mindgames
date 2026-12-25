@@ -141,6 +141,7 @@ Everything a game needs is inside `src/games/<key>/`. To change one game, only o
 | Crazy Eights | `src/games/crazy-eights` | `CrazyEights.tsx`, `engine.ts` |
 | Rummy | `src/games/rummy` | `Rummy.tsx`, `engine.ts` (melds, best arrangement, computer) |
 | Teen Patti | `src/games/teen-patti` | `TeenPatti.tsx`, `engine.ts` (hand ranks, betting, computer) |
+| Mind your Farm | `src/games/farm` | `Farm.tsx` (screens, buttons), `scene.ts` (hens, eggs, truck), `world.ts` (land, village, weather), `layout.ts` (where things stand). Models: `public/farm`, made by `scripts/farm-assets` |
 
 ## 5. Ship it
 

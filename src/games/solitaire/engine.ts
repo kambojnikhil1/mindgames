@@ -1,5 +1,5 @@
 // Klondike solitaire rules. Pure functions: every move returns a new state (or null if illegal).
-import { isRed, newDeck, shuffle, type Card } from '../../platform/cards/PlayingCard'
+import { isRed, newDeck, shuffle, type Card } from '../../platform/cards/deck.ts'
 
 export interface Slot { card: Card; up: boolean }
 export interface SolState {

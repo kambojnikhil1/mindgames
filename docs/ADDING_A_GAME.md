@@ -123,6 +123,8 @@ Everything a game needs is inside `src/games/<key>/`. To change one game, only o
 | Carrom 3D | `src/games/carrom` | `Carrom.tsx` (rules, controls), `physics.ts` (physics, computer), `scene.ts` (3D) |
 | Solitaire | `src/games/solitaire` | `Solitaire.tsx`, `engine.ts` |
 | Crazy Eights | `src/games/crazy-eights` | `CrazyEights.tsx`, `engine.ts` |
+| Rummy | `src/games/rummy` | `Rummy.tsx`, `engine.ts` (melds, best arrangement, computer) |
+| Teen Patti | `src/games/teen-patti` | `TeenPatti.tsx`, `engine.ts` (hand ranks, betting, computer) |
 
 ## 5. Ship it
 

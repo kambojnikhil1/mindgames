@@ -1,5 +1,5 @@
 // Crazy Eights rules and computer players. Pure functions.
-import { SUITS, newDeck, shuffle, type Card, type Suit } from '../../platform/cards/PlayingCard'
+import { SUITS, newDeck, shuffle, type Card, type Suit } from '../../platform/cards/deck.ts'
 
 export interface C8State {
   hands: Card[][] // 0 = you

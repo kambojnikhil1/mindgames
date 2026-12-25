@@ -1,0 +1,16 @@
+/* Rummy table styling. */
+.rummy-table { min-height: calc(var(--card-w) * 7.2); }
+.rummy-seat { display: flex; flex-direction: column; align-items: center; padding: 0.25rem 0.75rem; border-radius: 1rem; color: #fff; background: rgba(0,0,0,0.25); transition: all 0.3s; }
+.rummy-seat.is-active { background: rgba(251,191,36,0.3); box-shadow: 0 0 0 2px #fcd34d, 0 0 24px rgba(251,191,36,0.5); }
+@keyframes rummy-think { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg) scale(1.1); } }
+.rummy-think { animation: rummy-think 0.8s ease-in-out infinite; display: inline-block; }
+@keyframes rummy-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(250,204,21,0.85); } 50% { box-shadow: 0 0 0 9px rgba(250,204,21,0); } }
+.rummy-glow { animation: rummy-glow 1.1s ease-in-out infinite; }
+.rummy-wild .pc-side { box-shadow: 0 0 0 2px #f59e0b, 0 6px 14px -6px rgba(0,0,0,0.55); }
+.rummy-finish {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: rgba(255,255,255,0.6);
+  border: 2px dashed rgba(255,255,255,0.4); border-radius: calc(var(--card-w) * 0.09); background: rgba(0,0,0,0.15); transition: all 0.3s;
+}
+.rummy-finish.is-ready { color: #fde68a; border-color: #fcd34d; background: rgba(251,191,36,0.18); animation: rummy-glow 1.1s ease-in-out infinite; }
+.rummy-new .pc-side { box-shadow: 0 0 0 3px #34d399, 0 8px 18px -6px rgba(0,0,0,0.6); }
+.rummy-pick { transform-style: preserve-3d; }

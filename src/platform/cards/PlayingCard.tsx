@@ -3,34 +3,9 @@
 import type { CSSProperties, PointerEvent } from 'react'
 import './cards.css'
 
-export type Suit = 'S' | 'H' | 'D' | 'C'
-export interface Card {
-  /** 1 = Ace … 11 J, 12 Q, 13 K */
-  rank: number
-  suit: Suit
-  id: string
-}
+import { SUIT_ICON, SUIT_NAME, isRed, rankLabel, type Card } from './deck'
 
-export const SUITS: Suit[] = ['S', 'H', 'D', 'C']
-export const SUIT_ICON: Record<Suit, string> = { S: '♠', H: '♥', D: '♦', C: '♣' }
-export const SUIT_NAME: Record<Suit, string> = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' }
-export const isRed = (s: Suit) => s === 'H' || s === 'D'
-export const rankLabel = (r: number) => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' })[r] ?? String(r)
-
-export function newDeck(): Card[] {
-  const out: Card[] = []
-  for (const suit of SUITS) for (let rank = 1; rank <= 13; rank++) out.push({ rank, suit, id: `${rank}${suit}` })
-  return out
-}
-
-export function shuffle<T>(a: T[], rnd = Math.random): T[] {
-  const b = a.slice()
-  for (let i = b.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1))
-    ;[b[i], b[j]] = [b[j], b[i]]
-  }
-  return b
-}
+export * from './deck'
 
 export const CARD_BACKS: Record<string, { label: string; css: string }> = {
   royal: { label: 'Royal', css: 'repeating-linear-gradient(45deg, #3730a3 0 6px, #4f46e5 6px 12px)' },
@@ -55,8 +30,16 @@ const PIPS: Record<number, [number, number][]> = {
 }
 const FACE: Record<number, string> = { 11: '🤴', 12: '👸', 13: '🫅' }
 
-export function CardFace({ card }: { card: Card }) {
+export function CardFace({ card, wild }: { card: Card; wild?: boolean }) {
   const icon = SUIT_ICON[card.suit]
+  if (card.rank === 0)
+    return (
+      <div className="pc-face pc-joker">
+        <span className="pc-corner pc-tl"><b>J</b><i>★</i></span>
+        <span className="pc-corner pc-br"><b>J</b><i>★</i></span>
+        <div className="pc-joker-art"><span>🃏</span><b>JOKER</b></div>
+      </div>
+    )
   return (
     <div className={`pc-face ${isRed(card.suit) ? 'pc-red' : 'pc-black'}`}>
       <span className="pc-corner pc-tl">
@@ -67,6 +50,7 @@ export function CardFace({ card }: { card: Card }) {
         <b>{rankLabel(card.rank)}</b>
         <i>{icon}</i>
       </span>
+      {wild && <span className="pc-wild" title="Wild joker">★</span>}
       <div className="pc-center">
         {card.rank >= 11 ? (
           <span className="pc-court">
@@ -100,10 +84,12 @@ export interface PlayingCardProps {
   onDoubleClick?: () => void
   onPointerDown?: (e: PointerEvent<HTMLDivElement>) => void
   title?: string
+  /** Mark the card as a wild joker (Rummy). */
+  wild?: boolean
 }
 
-export default function PlayingCard({ card, faceUp = true, back = 'royal', selected, hint, dim, className = '', style, onClick, onDoubleClick, onPointerDown, title }: PlayingCardProps) {
-  const label = card && faceUp ? `${rankLabel(card.rank)} of ${SUIT_NAME[card.suit]}` : 'Face-down card'
+export default function PlayingCard({ card, faceUp = true, back = 'royal', selected, hint, dim, className = '', style, onClick, onDoubleClick, onPointerDown, title, wild }: PlayingCardProps) {
+  const label = card && faceUp ? (card.rank === 0 ? 'Joker' : `${rankLabel(card.rank)} of ${SUIT_NAME[card.suit]}${wild ? ' (wild joker)' : ''}`) : 'Face-down card'
   return (
     <div
       className={`pc ${faceUp ? 'pc-up' : ''} ${selected ? 'pc-selected' : ''} ${hint ? 'pc-hint' : ''} ${dim ? 'pc-dim' : ''} ${onClick || onPointerDown ? 'pc-clickable' : ''} ${className}`}
@@ -119,7 +105,7 @@ export default function PlayingCard({ card, faceUp = true, back = 'royal', selec
         <div className="pc-side pc-back" style={{ background: CARD_BACKS[back]?.css ?? CARD_BACKS.royal.css }}>
           <span className="pc-back-logo">🧠</span>
         </div>
-        <div className="pc-side pc-front">{card && <CardFace card={card} />}</div>
+        <div className="pc-side pc-front">{card && <CardFace card={card} wild={wild} />}</div>
       </div>
     </div>
   )

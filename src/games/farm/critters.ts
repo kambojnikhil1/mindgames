@@ -1,6 +1,7 @@
 // Moving animals. `Walker` moves legs, neck and tail bones itself; `Wildlife` is everything that only lives around the farm.
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import type { Wild } from './data'
 import { FH, FW, FX0, FZ0, LAYOUT, type Quality } from './layout'
 import { landHeight, rng, weather, type Assets, type Gltf, type Weather } from './world'
 
@@ -87,6 +88,57 @@ export class Walker {
   }
 }
 
+/** The raven has no skeleton: its wings beat a few times, then glide. */
+function ravenWings(a: Assets, w: Weather) {
+  a.models.raven.scene.traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh) return
+    weather((o as THREE.Mesh).material as THREE.Material, w, { key: 'raven', extra: (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float beat = uTime * 7.0 + modelMatrix[3].x * 0.6;
+        float far = max(0.0, abs(position.x) - 0.09);
+        transformed.y += far * (0.16 + sin(beat - far * 1.4) * 0.5 * smoothstep(-0.3, 0.5, sin(uTime * 0.8 + modelMatrix[3].x * 0.1)));`)
+    } })
+  })
+}
+
+/** A wild animal that comes onto the farm. */
+export interface Visitor { root: THREE.Group; update: (dt: number, speed: number, eating: number) => void }
+export function visitor(kind: Wild, a: Assets, w: Weather): Visitor {
+  if (kind === 'fox' || kind === 'boar') {
+    const v = new Walker(a.models[kind === 'fox' ? 'fox' : 'pig'], kind === 'fox' ? 'fox' : 'pig', kind === 'fox' ? 1.15 : 1.18, w)
+    // A boar is a dark, rough cousin of the pig.
+    if (kind === 'boar') v.root.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      const own = (m.material as THREE.MeshStandardMaterial).clone()
+      own.color.set('#4b3a2c')
+      own.roughness = 1
+      m.material = weather(own, w)
+    })
+    return { root: v.root, update: (dt, speed, eating) => v.update(dt, speed, eating, eating > 0.6 ? 1 : 0) }
+  }
+  if (kind === 'raven') {
+    const { root, inner } = skinned(a.models.raven, 0.5, w)
+    inner.rotation.y = Math.PI
+    ravenWings(a, w)
+    return { root, update: () => {} }
+  }
+  const { root, inner } = skinned(a.models.rabbit, 1.5, w)
+  const mixer = new THREE.AnimationMixer(inner)
+  const sit = mixer.clipAction(pick(a.models.rabbit, 'Sitting.000'))
+  const run = mixer.clipAction(pick(a.models.rabbit, 'Running'))
+  sit.play()
+  let going = false
+  return { root, update: (dt, speed) => {
+    if (speed > 0.05 !== going) {
+      going = !going
+      ;(going ? run : sit).reset().fadeIn(0.15).play()
+      ;(going ? sit : run).fadeOut(0.15)
+    }
+    mixer.update(dt)
+  } }
+}
+
 interface Roamer { w: Walker; x: number; z: number; yaw: number; tx: number; tz: number; wait: number; graze: number; speed: number; box: [number, number, number, number] }
 interface Rabbit { root: THREE.Group; mixer: THREE.AnimationMixer; sit: THREE.AnimationAction; hop: THREE.AnimationAction; x: number; z: number; home: [number, number]; yaw: number; next: number; hopping: number }
 interface Flyer { root: THREE.Group; mixer?: THREE.AnimationMixer; r: number; h: number; a: number; v: number; cx: number; cz: number; kind: 'raven' | 'butterfly' }
@@ -159,16 +211,7 @@ export class Wildlife {
       this.flyers.push({ root, mixer, kind, ...o })
     }
     for (let i = 0; i < (q === 'low' ? 2 : 5); i++) fly('raven', { r: r(9, 17), h: r(8.5, 13), a: r(0, 6), v: r(2.4, 3.4), cx: r(-5, 5), cz: r(-14, -6) }, 0.36)
-    // The raven has no skeleton: its wings beat a few times, then glide.
-    a.models.raven.scene.traverse((o) => {
-      if (!(o as THREE.Mesh).isMesh) return
-      weather((o as THREE.Mesh).material as THREE.Material, w, { key: 'raven', extra: (s) => {
-        s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-          float beat = uTime * 7.0 + modelMatrix[3].x * 0.6;
-          float far = max(0.0, abs(position.x) - 0.09);
-          transformed.y += far * (0.16 + sin(beat - far * 1.4) * 0.5 * smoothstep(-0.3, 0.5, sin(uTime * 0.8 + modelMatrix[3].x * 0.1)));`)
-      } })
-    })
+    ravenWings(a, w)
     for (let i = 0; i < (q === 'low' ? 2 : 6); i++) fly('butterfly', { r: r(1, 2.6), h: r(0.7, 1.3), a: r(0, 6), v: r(0.6, 1), cx: r(-9, 9), cz: r(-5, 6) }, 0.75)
   }
 

@@ -1,6 +1,6 @@
 // The picture map in the footer while the truck is away: it drives to town, sells, and comes home.
 import { useEffect, useRef } from 'react'
-import { GOODS, GOOD_KEYS } from './data'
+import { beast, BEASTS, GOODS, GOOD_KEYS } from './data'
 import { MAP_RATIO, ROUTE } from './route'
 import type { FarmState } from './scene'
 
@@ -43,7 +43,7 @@ export function TripMap({ st, now, big, onSize }: { st: FarmState; now: () => nu
     return () => cancelAnimationFrame(raf)
   }, [now])
   const k = st.trip
-  const cargo = GOOD_KEYS.filter((g) => st.load[g] > 0)
+  const cargo = [...GOOD_KEYS.filter((g) => st.load[g] > 0).map((g) => `${st.load[g]} ${GOODS[g].icon}`), ...BEASTS.filter((b) => st.cargo[b] > 0).map((b) => `${st.cargo[b]} ${beast(b).icon}`)]
   return (
     <button ref={box} className={`farm-trip ${big ? 'big' : ''}`} onClick={onSize} aria-label={big ? 'Make the map smaller' : 'Make the map bigger'} title={big ? 'Smaller map' : 'Bigger map'}>
       <span ref={land} className="farm-land" style={{ backgroundImage: `url(${base}map.webp)` }}>
@@ -54,7 +54,7 @@ export function TripMap({ st, now, big, onSize }: { st: FarmState; now: () => nu
       </span>
       <span className="farm-trip-note">
         <b>{k < GO ? 'Driving to market' : k < BACK ? 'Selling…' : `Coming home with 🪙 ${st.value}`}</b>
-        {k < BACK && <span>{cargo.map((g) => `${st.load[g]} ${GOODS[g].icon}`).join('  ')}</span>}
+        {k < BACK && <span>{cargo.join('  ')} · 🪙 {st.value}</span>}
       </span>
       <span className="farm-trip-size" aria-hidden>{big ? '⤡' : '⤢'}</span>
     </button>

@@ -158,7 +158,7 @@ Everything a game needs is inside `src/games/<key>/`. To change one game, only o
 | Crazy Eights | `src/games/crazy-eights` | `CrazyEights.tsx`, `engine.ts` |
 | Rummy | `src/games/rummy` | `Rummy.tsx`, `engine.ts` (melds, best arrangement, computer) |
 | Teen Patti | `src/games/teen-patti` | `TeenPatti.tsx`, `engine.ts` (hand ranks, betting, computer) |
-| Mind your Farm | `src/games/farm` | `data.ts` (levels, prices, upgrades, difficulty), `engine.ts` (the rules), `Farm.tsx` and `screens.tsx` (level map, store, badges, menus, buttons), `TripMap.tsx` (the truck's road to market, with `route.ts`), `scene.ts` (draws the rules, taps), `critters.ts` (animals), `grass.ts`, `world.ts` (land, village, weather), `layout.ts` (where things stand), `sound.ts`. Models and sounds: `public/farm`, made by `scripts/farm-assets` |
+| Mind your Farm | `src/games/farm` | `data.ts` (levels, prices, upgrades, difficulty), `engine.ts` (the rules), `tech.ts` (robots, belts and other machines), `villages.ts` (stops on the stage map pictures), `Farm.tsx` and `screens.tsx` (stage map, store, badges, menus, buttons), `TripMap.tsx` (the truck's road to market, with `route.ts`), `scene.ts` (draws the rules, taps), `critters.ts` (animals), `grass.ts`, `world.ts` (land, village, weather), `layout.ts` (where things stand), `sound.ts`. Models and sounds: `public/farm`, made by `scripts/farm-assets` |
 
 ## 5. Ship it
 

@@ -1,7 +1,7 @@
-import { BADGES, DIFFICULTY, LEVELS, NO_STATS, NO_UPGRADES, type Difficulty, type Stats, type Upgrades } from './data'
+import { BADGES, DIFFICULTY, LEVELS, NO_STATS, NO_UPGRADES, type Difficulty, type Machine, type Stats, type Upgrades } from './data'
 
-export interface FarmPrefs { quality: 'auto' | 'high' | 'medium' | 'low'; difficulty: Difficulty; speed: number; effects: number; ambience: number; music: number; bigMap: boolean }
-export const FARM_DEFAULTS: FarmPrefs = { quality: 'auto', difficulty: 'normal', speed: 1, effects: 80, ambience: 60, music: 35, bigMap: false }
+export interface FarmPrefs { quality: 'auto' | 'high' | 'medium' | 'low'; difficulty: Difficulty; speed: number; effects: number; ambience: number; music: number; bigMap: boolean; /** Machines switched off by the player. */ off: Machine[] }
+export const FARM_DEFAULTS: FarmPrefs = { quality: 'auto', difficulty: 'normal', speed: 1, effects: 80, ambience: 60, music: 35, bigMap: false, off: [] }
 
 /** Progress, kept on the device and in the account. */
 export interface FarmSave {

@@ -59,3 +59,14 @@ export const LAYOUT = {
     [-2.2, -12.3, 0.6], [11.6, -12, 0.85], [5.2, -7.3, 0.5], [-15.8, -8.2, 0.7], [-4, -12.6, 0.8], [15.6, 5.2, 0.7], [15.8, -8.8, 0.6], [-14.6, -14, 0.9], [-7.9, 7.5, 0.5], [5.2, 7.4, 0.45], [-15.8, 5.6, 0.6], [-9.2, -5.9, 0.45],
   ] as [number, number, number][],
 }
+
+// ---- machines ----
+const TRUNK: [number, number][] = [[-8.1, 5.95], [8.6, 5.95], [9.05, 4.9]]
+/** The conveyor belts, from each workshop to the store. */
+export const BELTS: Record<'bakery' | 'dairy' | 'weaver' | 'kitchen', [number, number][]> = {
+  bakery: [[-10.2, -3], [-8.1, -1.4], ...TRUNK],
+  dairy: [[-10, 3.4], [-8.1, 3.4], ...TRUNK],
+  weaver: [[11.8, -3.4], [11.8, 0.8]],
+  kitchen: [[2.6, -7.3], [7.95, -7.3], [7.95, 0.6], [9.5, 1.5]],
+}
+export const SPRINKLERS: [number, number][] = [[-4.6, -2.2], [0, -2.2], [4.6, -2.2], [-4.6, 2.7], [0, 2.7], [4.6, 2.7]]

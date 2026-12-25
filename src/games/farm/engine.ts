@@ -1,6 +1,6 @@
 // The rules of "Mind your Farm", without any graphics: animals, grass, goods, workshops, truck, foxes, goals.
 // The scene draws this state and plays the `events`; tests can run it on its own.
-import { ANIMALS, DIFFICULTY, GOODS, GOOD_KEYS, KINDS, NO_UPGRADES, SHELF, shelfCost, SHOPS, SHOP_KEYS, VILLAGERS, type Difficulty, type Good, type Kind, type Level, type Mode, type Shop, type Upgrades } from './data'
+import { ANIMALS, BEASTS, DIFFICULTY, GOODS, GOOD_KEYS, HIRE, KINDS, MACHINES, NO_UPGRADES, RESALE, SPACE, UPGRADES, WILD, WILDS, SHELF, shelfCost, SHOPS, SHOP_KEYS, VILLAGERS, type Beast, type Difficulty, type Good, type Kind, type Level, type Machine, type Mode, type Shop, type Upgrades, type Wild } from './data'
 import { FH, FW, FX0, FZ0, LAYOUT } from './layout'
 
 export interface Cell { x: number; z: number; amount: number; target: number; wet: number }
@@ -10,8 +10,11 @@ export interface Animal {
   tx: number; tz: number; going: boolean; cell: Cell | null; t: number; wait: number; food: number; egg: number; vy: number; hungry: number
 }
 export interface Item { id: number; good: Good; x: number; z: number; age: number; from: 'animal' | 'shop' }
-export interface Work { built: boolean; running: number; time: number; count: number }
-export interface Fox { id: number; x: number; z: number; yaw: number; speed: number; taps: number; state: 'hunt' | 'flee'; hen: boolean; stun: number; tx: number; tz: number }
+export interface Work { built: boolean; running: number; time: number; count: number; rest?: number }
+/** A wild animal on the farm. `hen`: a fox carrying one. `loot`: what a raven carries. `t`: seconds spent eating, or left in the cage. */
+export interface Fox { id: number; kind: Wild; x: number; y: number; z: number; yaw: number; speed: number; taps: number; state: 'hunt' | 'flee' | 'caged'; gone: boolean; hen: boolean; loot: Good | null; cell: Cell | null; t: number; stun: number; tx: number; tz: number }
+/** A robot that collects goods. */
+export interface Robot { x: number; z: number; yaw: number; speed: number; item: number }
 export interface Dog { x: number; z: number; yaw: number; speed: number; item: number }
 
 /** A villager's order: goods from the store for a good price, while it lasts. */
@@ -28,7 +31,11 @@ export type FarmEvent =
   | { type: 'build' | 'work' | 'made'; shop: Shop }
   | { type: 'depart' }
   | { type: 'paid'; coins: number }
-  | { type: 'fox' | 'foxhit' | 'foxaway' | 'foxgrab' | 'foxdrop' | 'foxgone'; fox: Fox }
+  | { type: 'fox' | 'foxhit' | 'foxaway' | 'foxgrab' | 'foxdrop' | 'foxgone' | 'caged' | 'penned' | 'loose'; fox: Fox }
+  | { type: 'sprinkle'; cell: Cell }
+  | { type: 'belt'; shop: Shop; good: Good; n: number; home: boolean }
+  | { type: 'machine'; machine: Machine }
+  | { type: 'sold'; animal: Animal }
   | { type: 'order' | 'orderdone' | 'ordergone'; order: Order }
   | { type: 'rain'; on: boolean }
   | { type: 'wanted'; good: Good }
@@ -37,6 +44,7 @@ export type FarmEvent =
   | { type: 'end'; won: boolean }
   | { type: 'say'; text: string }
 
+export const CAGE = 30 // seconds a cage holds before the animal gets out
 export const LIFE = 45 // seconds goods stay on the ground
 const FIELD = { x0: FX0 + 0.4, x1: FX0 + FW - 0.4, z0: FZ0 + 0.4, z1: FZ0 + FH - 0.4 }
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -61,6 +69,15 @@ export class FarmGame {
   /** Seconds into the truck's trip; below 0 = at home. */
   trip = -1
   load = Object.fromEntries(GOOD_KEYS.map((g) => [g, 0])) as Record<Good, number>
+  /** Animals on the truck. */
+  cargo = Object.fromEntries(BEASTS.map((b) => [b, 0])) as Record<Beast, number>
+  /** Caged wild animals waiting to be sold. */
+  pens = Object.fromEntries(WILDS.map((b) => [b, 0])) as Record<Wild, number>
+  caught = 0
+  /** Machines hired for today, and ones the player switched off. */
+  hired = new Set<Machine>()
+  off = new Set<Machine>()
+  robots: Robot[] = []
   /** What the load on the truck brings in. */
   value = 0
   orders: Order[] = []
@@ -78,6 +95,9 @@ export class FarmGame {
   events: FarmEvent[] = []
   private id = 1
   private refill = 0
+  private mine: Upgrades
+  private sprinkleIn = 2
+  private idle = 0
   private foxIn: number
   private orderIn: number
   private rainIn: number
@@ -87,6 +107,7 @@ export class FarmGame {
     this.level = level
     this.mode = mode
     this.difficulty = difficulty
+    this.mine = up
     this.up = up
     this.random = random
     this.coins = level.coins
@@ -97,7 +118,7 @@ export class FarmGame {
     for (const c of this.cells) c.amount = c.target
     for (const s of level.have ?? []) this.shops[s].built = true
     for (const k of Object.keys(level.start) as Kind[]) for (let i = 0; i < level.start[k]!; i++) this.add(k, false)
-    if (up.dog) this.dog = { x: 3, z: FZ0 - 0.9, yaw: 0, speed: 0, item: 0 }
+    this.equip()
     this.foxIn = this.nextFox() * 0.8
     this.orderIn = level.orders ? 6 : Infinity
     this.rainIn = level.rain ? level.rain * this.rnd(0.35, 0.7) : Infinity
@@ -109,7 +130,8 @@ export class FarmGame {
   get maxWater() { return [5, 7, 9, 12][this.up.well] }
   get capacity() { return [30, 45, 70, 110][this.up.store] + this.shelves * SHELF }
   /** What one of these sells for right now. */
-  price(g: Good) { return Math.round(GOODS[g].price * (g === this.wanted ? 1.5 : 1)) }
+  price(g: Good) { return Math.round(GOODS[g].price * (g === this.wanted ? 1.5 : 1) * (this.up.auto > 2 ? 1.15 : 1)) }
+  worth(b: Beast) { return Math.round(b in WILD ? WILD[b as Wild].price * [1, 1, 1.25, 1.5][this.up.cage] : ANIMALS[b as Kind].price * RESALE) }
   /** Everything this level can bring forth. */
   get goods(): Good[] {
     const l = this.level
@@ -122,13 +144,38 @@ export class FarmGame {
   get used() { return GOOD_KEYS.reduce((a, g) => a + this.store[g], 0) }
   get limit() { return this.mode === 'rush' ? 300 : this.mode === 'free' ? 0 : Math.round(this.level.time[2] * this.diff.limit) }
   batch(s: Shop) { return [2, 3, 4, 6][this.up[s]] }
-  shopTime(s: Shop) { return SHOPS[s].time * [1, 0.85, 0.7, 0.55][this.up[s]] }
+  shopTime(s: Shop) { return SHOPS[s].time * [1, 0.85, 0.7, 0.55][this.up[s]] * (this.up.line > 2 ? 0.75 : 1) }
   count(k: Kind) { return this.animals.filter((a) => a.kind === k && a.state !== 'leave').length }
   progress(i: number) {
     const g = this.level.goals[i]
-    return Math.min(g.n, g.kind === 'coins' ? this.coins : g.kind === 'good' ? this.made[g.good] : g.kind === 'orders' ? this.served : this.count(g.animal))
+    return Math.min(g.n, g.kind === 'coins' ? this.coins : g.kind === 'good' ? this.made[g.good] : g.kind === 'orders' ? this.served : g.kind === 'catch' ? this.caught : this.count(g.animal))
   }
   get stars() { return this.time <= this.level.time[0] ? 3 : this.time <= this.level.time[1] ? 2 : 1 }
+
+  // ---- upgrades and machines ----
+  /** Works out what is on the farm: your own upgrades, what the level lends, and what is hired. */
+  private equip() {
+    const up = { ...this.mine }
+    for (const m of MACHINES) up[m] = Math.max(up[m], this.level.tech?.[m] ?? 0, this.hired.has(m) ? 1 : 0)
+    this.up = up
+    if (up.dog && !this.dog) this.dog = { x: 3, z: FZ0 - 0.9, yaw: 0, speed: 0, item: 0 }
+    while (this.robots.length < up.picker) this.robots.push({ x: FX0 + FW - 0.8, z: FZ0 + 1 + this.robots.length * 1.2, yaw: -1.2, speed: 0, item: 0 })
+  }
+  /** An upgrade was bought during the day. */
+  upgrade(up: Upgrades) {
+    this.mine = up
+    this.equip()
+  }
+  hire(m: Machine) {
+    if (this.over || this.up[m]) return
+    if (this.coins < HIRE[m]) return this.say(`${UPGRADES[m].name} for a day: 🪙${HIRE[m]}.`)
+    this.coins -= HIRE[m]
+    this.hired.add(m)
+    this.equip()
+    this.emit({ type: 'machine', machine: m })
+  }
+  /** How good a machine is now; 0 when there is none or it is switched off. */
+  tech(m: Machine) { return this.off.has(m) ? 0 : this.up[m] }
 
   private rnd(a: number, b: number) { return a + this.random() * (b - a) }
   private nextFox() { return this.level.fox ? (this.level.fox / this.diff.fox) * this.rnd(0.75, 1.25) : Infinity }
@@ -189,7 +236,7 @@ export class FarmGame {
     this.shops[s].built = true
     this.emit({ type: 'build', shop: s })
   }
-  work(s: Shop) {
+  work(s: Shop, byLine = false) {
     const w = this.shops[s]
     if (this.over || !w.built) return
     const { from, name } = SHOPS[s]
@@ -200,8 +247,9 @@ export class FarmGame {
     w.running = 0
     w.time = this.shopTime(s)
     this.emit({ type: 'work', shop: s })
+    if (byLine) this.emit({ type: 'belt', shop: s, good: from, n: w.count, home: false })
   }
-  sell(load: Partial<Record<Good, number>>) {
+  sell(load: Partial<Record<Good, number>>, herd: Partial<Record<Beast, number>> = {}) {
     if (this.over || this.trip >= 0) return
     let room = this.truckSize
     let n = 0
@@ -214,9 +262,71 @@ export class FarmGame {
       this.value += k * this.price(g)
       n += k
     }
+    for (const b of BEASTS) {
+      const have = b in WILD ? this.pens[b as Wild] : this.count(b as Kind)
+      const k = Math.max(0, Math.min(herd[b] ?? 0, have, Math.floor(room / SPACE[b])))
+      this.cargo[b] = k
+      room -= k * SPACE[b]
+      this.value += k * this.worth(b)
+      n += k
+      if (b in WILD) this.pens[b as Wild] -= k
+      else for (let i = 0; i < k; i++) {
+        // The ones that have given the least lately go first.
+        const a = this.animals.filter((x) => x.kind === b && x.state !== 'leave').sort((x, y) => x.egg - y.egg)[0]
+        this.animals.splice(this.animals.indexOf(a), 1)
+        this.emit({ type: 'sold', animal: a })
+      }
+    }
     if (!n) return
     this.trip = 0
+    this.idle = 0
     this.emit({ type: 'depart' })
+  }
+  /** What the self-driving truck takes: the most valuable first, but not what the workshops and orders still need. */
+  private autoLoad() {
+    const crowded = this.used > this.capacity * 0.8
+    const spare = { ...this.store }
+    for (const o of this.orders) for (const [g, n] of o.wants) spare[g] = Math.max(0, spare[g] - n)
+    if (!crowded) for (const s of SHOP_KEYS) if (this.shops[s].built) spare[SHOPS[s].from] = Math.max(0, spare[SHOPS[s].from] - this.batch(s) * 2)
+    const load: Partial<Record<Good, number>> = {}
+    const herd: Partial<Record<Beast, number>> = {}
+    let room = this.truckSize
+    for (const w of WILDS) { const k = Math.min(this.pens[w], Math.floor(room / SPACE[w])); herd[w] = k; room -= k * SPACE[w] }
+    for (const g of [...GOOD_KEYS].sort((a, b) => this.price(b) - this.price(a))) { const k = Math.min(room, spare[g]); load[g] = k; room -= k }
+    return { load, herd, n: this.truckSize - room }
+  }
+  private runMachines(dt: number) {
+    const water = this.tech('sprinkler')
+    if (water && (this.sprinkleIn -= dt) <= 0) {
+      this.sprinkleIn = [0, 5.5, 3.6, 2.6][water]
+      let best = -1
+      let most = 2.2
+      for (let i = 0; i < this.cells.length; i++) { const t = this.thirst(i); if (t > most) { most = t; best = i } }
+      if (best >= 0) { this.wet(best, 1); this.emit({ type: 'sprinkle', cell: this.cells[best] }) }
+    }
+    if (this.tech('line')) for (const s of SHOP_KEYS) {
+      const w = this.shops[s]
+      // Waits a moment for a full batch.
+      if (w.built && w.running < 0 && this.store[SHOPS[s].from] && (this.store[SHOPS[s].from] >= this.batch(s) || (w.rest = (w.rest ?? 0) + dt) > 4)) { w.rest = 0; this.work(s, true) }
+    }
+    const truck = this.tech('auto')
+    if (truck > 1) for (const o of [...this.orders]) if (this.canServe(o)) this.serve(o.id)
+    if (truck && this.trip < 0) {
+      this.idle += dt
+      if (this.idle > 2) {
+        const { load, herd, n } = this.autoLoad()
+        if (n >= this.truckSize || (n && this.idle > 22)) this.sell(load, herd)
+      }
+    }
+    if (this.tech('picker')) this.robots.forEach((r) => this.updateRobot(r, dt))
+  }
+  private updateRobot(r: Robot, dt: number) {
+    let it = this.items.find((i) => i.id === r.item)
+    if (!it && this.used < this.capacity) it = this.items.filter((i) => i.age > 1.2 && !this.robots.some((o) => o !== r && o.item === i.id)).sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z))[0]
+    r.item = it?.id ?? 0
+    if (!it) { r.speed = 0; return }
+    this.walk(r, it.x, it.z, [0, 2, 2.5, 3.1][this.up.picker], dt, 7)
+    if (Math.hypot(it.x - r.x, it.z - r.z) < 0.35) { if (this.used < this.capacity) this.collect(it.id, true); r.item = 0 }
   }
   canServe(o: Order) { return o.wants.every(([g, n]) => this.store[g] >= n) }
   /** Hands the goods over from the store. */
@@ -267,15 +377,30 @@ export class FarmGame {
     this.orders.push(order)
     this.emit({ type: 'order', order })
   }
-  /** Tap a fox: a few taps scare it away, and make it drop a hen it has caught. */
+  /** Tap a wild animal: a few taps and it is in a cage. Tap the cage to carry it to the store. */
   scare(id: number) {
     const f = this.foxes.find((x) => x.id === id)
-    if (!f || this.over || (f.state === 'flee' && !f.hen)) return
+    if (!f || this.over) return
+    if (f.state === 'caged') return this.pen(f)
+    if (f.state === 'flee' && !f.hen && !f.loot) return
     f.taps--
     f.stun = 0.45
     this.emit({ type: 'foxhit', fox: f })
-    if (f.hen && f.taps <= 1) this.dropHen(f)
-    if (f.taps <= 0) this.chase(f)
+    if (f.taps > 0) return
+    if (f.hen) this.dropHen(f)
+    if (f.loot) { this.drop(f.loot, clamp(f.x, FIELD.x0, FIELD.x1), clamp(f.z, FIELD.z0, FIELD.z1), 'animal'); f.loot = null }
+    f.state = 'caged'
+    f.t = CAGE
+    f.stun = f.speed = 0
+    f.cell = null
+    this.caught++
+    this.chased++
+    this.emit({ type: 'caged', fox: f })
+  }
+  private pen(f: Fox) {
+    this.pens[f.kind]++
+    this.foxes.splice(this.foxes.indexOf(f), 1)
+    this.emit({ type: 'penned', fox: f })
   }
   private chase(f: Fox) {
     if (f.hen) this.dropHen(f)
@@ -292,9 +417,7 @@ export class FarmGame {
     a.z = clamp(f.z, FIELD.z0, FIELD.z1)
     a.food = 0.5
     this.emit({ type: 'foxdrop', fox: f })
-    this.chaseAfterDrop(f)
   }
-  private chaseAfterDrop(f: Fox) { f.state = 'flee'; this.exit(f) }
   private exit(f: Fox) {
     f.tx = f.x < 0 ? -20 : 20
     f.tz = clamp(f.z * 1.6, -9, 7)
@@ -440,9 +563,55 @@ export class FarmGame {
   }
 
   // ---- foxes and the dog ----
+  /** Lets one more wild animal in, if there is something here for it. */
+  private spawnWild() {
+    if (this.foxes.filter((f) => f.state !== 'caged').length >= 3) return
+    const grass = this.cells.some((c) => c.amount > 0.4)
+    const list = (this.level.wild ?? ['fox']).filter((w) => (w === 'fox' ? this.count('hen') : w === 'raven' ? this.items.length : grass))
+    if (!list.length) return
+    // Foxes come most often.
+    const kind = list.includes('fox') && this.random() < 0.5 ? 'fox' : list[Math.floor(this.random() * list.length)]
+    const left = this.random() < 0.5
+    const f: Fox = { id: this.id++, kind, x: left ? -17 : 17, y: kind === 'raven' ? 4 : 0, z: this.rnd(-7, 5), yaw: left ? Math.PI / 2 : -Math.PI / 2, speed: 0, taps: Math.max(1, this.diff.taps + WILD[kind].taps - (this.up.cage ? 1 : 0)), state: 'hunt', gone: false, hen: false, loot: null, cell: null, t: 0, stun: 0, tx: 0, tz: 0 }
+    this.foxes.push(f)
+    this.emit({ type: 'fox', fox: f })
+  }
   private updateFox(f: Fox, dt: number) {
+    if (f.state === 'caged') {
+      f.y = Math.max(0, f.y - dt * 6)
+      f.t -= dt
+      if (this.up.cage > 2 && f.t < CAGE - 1.5) return this.pen(f)
+      if (f.t > 0) return
+      f.state = 'flee'
+      this.exit(f)
+      this.emit({ type: 'loose', fox: f })
+      return
+    }
     if (f.stun > 0) { f.stun -= dt; f.speed = 0; return }
-    if (f.state === 'hunt') {
+    const { speed } = WILD[f.kind]
+    if (f.state === 'hunt' && f.kind === 'raven') {
+      const it = [...this.items].sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0]
+      f.t += dt
+      if (!it || f.t > 25) { f.state = 'flee'; this.exit(f); return }
+      const d = Math.hypot(it.x - f.x, it.z - f.z)
+      f.y = 0.35 + Math.min(1.9, d * 0.5)
+      this.walk(f, it.x, it.z, speed, dt, 5)
+      if (d > 0.3) return
+      this.items.splice(this.items.indexOf(it), 1)
+      this.emit({ type: 'gone', item: it })
+      f.loot = it.good
+      f.taps = Math.max(1, f.taps)
+      f.state = 'flee'
+      this.exit(f)
+      this.emit({ type: 'foxgrab', fox: f })
+    } else if (f.state === 'hunt' && f.kind !== 'fox') {
+      if (!f.cell || f.cell.amount < 0.08) f.cell = [...this.cells].sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - a.amount * 9 - (Math.hypot(b.x - f.x, b.z - f.z) - b.amount * 9))[0]
+      if (f.cell.amount < 0.08 || f.t > (f.kind === 'boar' ? 16 : 11)) { f.state = 'flee'; f.cell = null; this.exit(f); return }
+      if (!this.walk(f, f.cell.x, f.cell.z, speed, dt, 5)) return
+      f.t += dt
+      f.cell.amount = Math.max(0, f.cell.amount - dt * (f.kind === 'boar' ? 0.5 : 0.28))
+      f.cell.target = f.cell.amount
+    } else if (f.state === 'hunt') {
       let prey: Animal | null = null
       let bd = Infinity
       for (const a of this.animals) {
@@ -460,18 +629,21 @@ export class FarmGame {
         this.exit(f)
         this.emit({ type: 'foxgrab', fox: f })
       }
-    } else if (this.walk(f, f.tx, f.tz, f.hen ? 1.7 : 3.6, dt, 6)) f.taps = -99
+    } else {
+      if (f.kind === 'raven') f.y = Math.min(5, f.y + dt * (f.loot ? 0.35 : 1.6))
+      if (this.walk(f, f.tx, f.tz, f.hen ? 1.7 : f.loot ? 1.9 : 3.6, dt, 6)) f.gone = true
+    }
   }
   private updateDog(d: Dog, dt: number) {
-    const fast = [0, 2.6, 2.9, 3.8][this.up.dog]
-    const fox = this.foxes.find((f) => f.state === 'hunt' || f.hen)
+    const fast = [2.6, 2.6, 2.9, 3.8][this.tech('dog')]
+    const fox = this.tech('dog') && this.foxes.find((f) => f.kind !== 'raven' && (f.state === 'hunt' || f.hen))
     if (fox) {
       d.item = 0
       this.walk(d, fox.x, fox.z, fast, dt, 8)
       if (Math.hypot(fox.x - d.x, fox.z - d.z) < 0.9) { this.emit({ type: 'bark' }); this.chase(fox) }
       return
     }
-    if (this.up.dog > 1 && this.used < this.capacity) {
+    if (this.tech('dog') > 1 && this.used < this.capacity) {
       let it = this.items.find((i) => i.id === d.item)
       if (!it) it = this.items.filter((i) => i.age > 3).sort((a, b) => Math.hypot(a.x - d.x, a.z - d.z) - Math.hypot(b.x - d.x, b.z - d.z))[0]
       if (it) {
@@ -507,7 +679,14 @@ export class FarmGame {
       if (w.running < w.time) continue
       w.running = -1
       const { pad } = LAYOUT[s]
-      for (let i = 0; i < w.count; i++) this.drop(SHOPS[s].to, pad.x + ((i % 3) - 1) * 0.55, pad.z + Math.floor(i / 3) * 0.55, 'shop')
+      const { to } = SHOPS[s]
+      const n = this.tech('line') > 1 ? Math.min(w.count, this.capacity - this.used) : 0
+      if (n > 0) {
+        this.store[to] += n
+        this.made[to] += n
+        this.emit({ type: 'belt', shop: s, good: to, n, home: true })
+      }
+      for (let i = Math.max(0, n); i < w.count; i++) this.drop(to, pad.x - (this.up.line && pad.x < 0 ? 0.95 : 0) + ((i % 3) - 1) * 0.55, pad.z + Math.floor(i / 3) * 0.55, 'shop')
       this.emit({ type: 'made', shop: s })
     }
     if (this.trip >= 0) {
@@ -516,6 +695,7 @@ export class FarmGame {
         this.trip = -1
         const pay = this.value
         for (const g of GOOD_KEYS) this.load[g] = 0
+        for (const b of BEASTS) this.cargo[b] = 0
         this.coins += pay
         this.earned += pay
         this.emit({ type: 'paid', coins: pay })
@@ -548,16 +728,12 @@ export class FarmGame {
     this.foxIn -= dt
     if (this.foxIn <= 0) {
       this.foxIn = this.nextFox()
-      if (this.count('hen') && this.foxes.length < 3) {
-        const left = this.random() < 0.5
-        const f: Fox = { id: this.id++, x: left ? -17 : 17, z: this.rnd(-7, 5), yaw: left ? Math.PI / 2 : -Math.PI / 2, speed: 0, taps: this.diff.taps, state: 'hunt', hen: false, stun: 0, tx: 0, tz: 0 }
-        this.foxes.push(f)
-        this.emit({ type: 'fox', fox: f })
-      }
+      this.spawnWild()
     }
     for (const f of [...this.foxes]) this.updateFox(f, dt)
-    for (const f of this.foxes.filter((x) => x.taps === -99)) { if (f.hen) this.lost++; this.foxes.splice(this.foxes.indexOf(f), 1); this.emit({ type: 'foxgone', fox: f }) }
+    for (const f of this.foxes.filter((x) => x.gone)) { if (f.hen) this.lost++; this.foxes.splice(this.foxes.indexOf(f), 1); this.emit({ type: 'foxgone', fox: f }) }
     if (this.dog) this.updateDog(this.dog, dt)
+    this.runMachines(dt)
     this.check()
   }
 
@@ -566,7 +742,7 @@ export class FarmGame {
     if (goals.length && goals.every((g, i) => this.progress(i) >= g.n)) this.end(true)
     else if (this.limit && this.time >= this.limit) this.end(this.mode === 'rush')
     // Nothing left to earn with: no animals, goods or money.
-    else if (this.mode !== 'free' && !this.animals.length && !this.items.length && !this.used && this.trip < 0 && !this.foxes.some((f) => f.hen) && SHOP_KEYS.every((s) => this.shops[s].running < 0) && this.coins < Math.min(...this.level.buy.map((k) => ANIMALS[k].price))) this.end(this.mode === 'rush')
+    else if (this.mode !== 'free' && !this.animals.length && !this.items.length && !this.used && this.trip < 0 && !this.foxes.some((f) => f.hen || f.state === 'caged') && WILDS.every((w) => !this.pens[w]) && SHOP_KEYS.every((s) => this.shops[s].running < 0) && this.coins < Math.min(...this.level.buy.map((k) => ANIMALS[k].price))) this.end(this.mode === 'rush')
   }
   private end(won: boolean) {
     this.over = won ? 'won' : 'lost'

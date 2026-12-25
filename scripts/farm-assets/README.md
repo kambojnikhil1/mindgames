@@ -23,6 +23,8 @@ All sources are CC0 (public domain): free for any use, no credit required. Thank
 
 The hen and rooster calls and the rain are synthesised in `sounds.py`. The windmill bakery, dairy, weaving mill, silo, tractor and goods are our own designs, built in `factories.py`.
 
+The robots, conveyor belts, sprinklers, cages, solar panels and wind turbines are our own designs, built in code in `src/games/farm/tech.ts`.
+
 The barn, houses, store, well, hen house, wind pump and fences are our own designs, built in `buildings.py` and covered with the Poly Haven photos.
 
 ## Rebuilding
@@ -36,5 +38,6 @@ Needs Python 3.13 with `bpy numpy pillow` (Blender as a Python package) and `@gl
 5. `ground.py` writes the ground, leaf and sky pictures; `pack.sh` compresses the models into `public/farm`.
 6. `map.py` renders the picture map of the road to market (`work/map.png`), writes the road itself to `work/route.json` (copied into `src/games/farm/route.ts`), and with `truck` draws the little truck from 24 sides (joined 6 x 4 into `truck-map.webp`). `preview` makes a quick half-size version.
 7. `sounds.py` (needs `ffmpeg`) trims the recordings into `public/farm/snd`.
+8. `villages/` draws the eight village pictures behind the stage map from the game's own models, in a browser: start the dev server, then `node scripts/farm-assets/villages/render.cjs http://localhost:5173 <folder> 2000` (needs Playwright). Convert the PNGs to webp (quality 74) as `public/farm/village-1..8.webp`; `village.json` holds the road and stop positions for `src/games/farm/villages.ts`. A new stage gets its little scene in `SCENES`.
 
 `cover.webp` is a screenshot of the game. New files must also be added to `offlineFiles` in `src/games/farm/manifest.ts`.

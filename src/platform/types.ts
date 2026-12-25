@@ -57,8 +57,17 @@ export interface GameManifest {
   path: string
   /** The game itself. May contain nested <Routes> for sub-pages. Loaded on demand. */
   load?: () => Promise<{ default: ComponentType }>
-  /** Small animated preview for featured cards on the home page. */
+  /**
+   * Animated thumbnail that fills the top of the game's card everywhere (home, catalog).
+   * Render a full-bleed scene: it is placed in an absolutely positioned box.
+   */
   preview?: () => Promise<{ default: ComponentType }>
+  /**
+   * The play area can be resized by the player (− / + / slider / Fit in the game bar and a
+   * drag handle). Default width in px. Pages read it as the CSS variable --board-w; use the
+   * `stage-grid` and `stage-board` classes, and drop a <ResizeHandle /> in the board's box.
+   */
+  resizable?: { default: number; min?: number; max?: number }
   /** Show on the home page; lower numbers first. */
   featured?: number
   /** Panel shown in the game's ⚙ settings drawer (its own themes and options). */

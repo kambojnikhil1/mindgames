@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom'
 import { useTheme } from '../lib/theme'
 import type { GameManifest } from './types'
+import { SizeControl, StageProvider, stageVar, useStageState } from './stage'
 
 const cache = new Map<string, ComponentType>()
 function lazyOnce(key: string, load: () => Promise<{ default: ComponentType }>) {
@@ -91,6 +92,7 @@ export default function GameShell({ game }: { game: GameManifest }) {
   const isFull = useFullscreen()
   const [panel, setPanel] = useState<'settings' | 'help' | null>(() => (params.get('settings') ? 'settings' : null))
   const fav = (prefs.favorites ?? []).includes(game.key)
+  const stageCtx = useStageState(game, stage)
 
   useEffect(() => markPlayed(game.key), [game.key, markPlayed])
   useEffect(() => {
@@ -111,7 +113,8 @@ export default function GameShell({ game }: { game: GameManifest }) {
     `whitespace-nowrap rounded-full px-3 py-1.5 text-sm transition ${isActive ? 'bg-emerald-500/20 font-semibold text-emerald-300' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-50'}`
 
   return (
-    <div ref={stage} className="game-stage">
+    <StageProvider value={stageCtx}>
+    <div ref={stage} className="game-stage" style={stageCtx ? ({ '--board-w': stageVar(stageCtx.size) } as React.CSSProperties) : undefined}>
       <div className="mb-6 rounded-2xl border border-slate-800/80 bg-slate-900/50 backdrop-blur">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2">
           <Link to={game.path} className="flex items-center gap-2 pr-2 font-bold">
@@ -134,6 +137,7 @@ export default function GameShell({ game }: { game: GameManifest }) {
             {Settings && (
               <button className={iconBtn} onClick={() => setPanel('settings')} title={`${game.name} settings`} aria-label={`${game.name} settings`}>⚙️<span className="hidden md:inline">Settings</span></button>
             )}
+            {stageCtx && <SizeControl className={iconBtn} />}
             {document.fullscreenEnabled && (
               <button className={iconBtn} onClick={toggleFull} title={isFull ? 'Exit full screen (Esc)' : 'Full screen'} aria-label={isFull ? 'Exit full screen' : 'Full screen'}>
                 {isFull ? '🗗' : '⛶'}
@@ -178,6 +182,7 @@ export default function GameShell({ game }: { game: GameManifest }) {
         </Drawer>
       )}
     </div>
+    </StageProvider>
   )
 }
 

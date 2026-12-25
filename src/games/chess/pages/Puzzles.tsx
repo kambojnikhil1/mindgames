@@ -69,8 +69,8 @@ export default function Puzzles() {
   const delta = result ? result.ratingAfter - result.ratingBefore : 0
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,560px)_1fr]">
-      <div>
+    <div className="stage-grid">
+      <div className="stage-board">
         {puzzle ? (
           <PuzzleSolver key={puzzle.id + mode} puzzle={puzzle} onResult={onResult} onFinished={() => setFinished(true)} />
         ) : empty ? (

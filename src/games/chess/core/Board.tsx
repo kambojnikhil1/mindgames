@@ -5,6 +5,7 @@ import { Chessboard, defaultPieces } from 'react-chessboard'
 import { BOARDS, PIECE_SETS, useTheme } from '../../../lib/theme'
 import type { MoveClass } from './analysis'
 import { MoveBadge } from './widgets'
+import { ResizeHandle } from '../../../platform/stage'
 
 // ---- piece rendering -------------------------------------------------------
 
@@ -69,12 +70,14 @@ interface BoardProps {
   onMove?: (move: { from: string; to: string; promotion?: string }) => boolean
   /** Move-rating badge shown on a square (e.g. the last move's destination). */
   badge?: { square: string; cls: MoveClass } | null
+  /** Show the drag-to-resize grip (only inside a resizable game page). */
+  resizable?: boolean
 }
 
 const PROMO_PIECES = ['q', 'r', 'b', 'n'] as const
 const PROMO_ICON: Record<string, string> = { q: '♛', r: '♜', b: '♝', n: '♞' }
 
-export default function Board({ fen, orientation = 'white', movableColor = null, lastMove, arrows = [], highlight = [], onMove, badge }: BoardProps) {
+export default function Board({ fen, orientation = 'white', movableColor = null, lastMove, arrows = [], highlight = [], onMove, badge, resizable = true }: BoardProps) {
   const [selected, setSelected] = useState<Square | null>(null)
   const [pendingPromo, setPendingPromo] = useState<{ from: Square; to: Square } | null>(null)
   const [prevFen, setPrevFen] = useState(fen)
@@ -238,6 +241,7 @@ export default function Board({ fen, orientation = 'white', movableColor = null,
         }}
       />
       </div>
+      {resizable && <ResizeHandle />}
       {pendingPromo && (
         <div className="absolute inset-0 z-10 flex items-center justify-center rounded-[10px] bg-black/60">
           <div className="card flex flex-col items-center gap-3">

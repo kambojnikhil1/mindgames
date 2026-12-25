@@ -13,6 +13,14 @@ export const SUPPORT = {
   payeeName: 'MindGames',
 }
 
+// Where the 💬 Contact button sends feature requests, change ideas and bug reports.
+// WhatsApp uses SUPPORT.phone above. Set `email` to show a "Send by email" button too.
+export const CONTACT = {
+  email: '',
+  // Shown in the dialog so people know what to expect.
+  replyNote: 'We usually reply within a day or two.',
+}
+
 export interface GameEntry {
   key: string
   name: string

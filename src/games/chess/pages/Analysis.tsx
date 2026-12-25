@@ -115,8 +115,8 @@ function AnalysisView({ pgn, gameId, defaultOrientation }: { pgn: string; gameId
   const keyMoments = analysis?.moves.filter((m) => ['blunder', 'mistake', 'miss', 'brilliant', 'great'].includes(m.classification)) ?? []
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,600px)_1fr]">
-      <div className="space-y-3">
+    <div className="stage-grid">
+      <div className="stage-board space-y-3">
         <div className="flex items-center justify-between text-sm text-slate-400">
           <span>
             {headers.White ?? 'White'} vs {headers.Black ?? 'Black'} {headers.Result ? `· ${headers.Result}` : ''}

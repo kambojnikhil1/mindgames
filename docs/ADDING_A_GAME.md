@@ -75,7 +75,8 @@ const game: GameManifest = {
   path: '/word-search',
   load: () => import('./Game'),
   settings: () => import('./settings'),
-  preview: () => import('./preview'),   // optional animated card for the home page
+  preview: () => import('./preview'),   // animated thumbnail filling the top of the game's card
+  resizable: { default: 560 },          // optional: player can resize the board (see below)
   featured: 4,                          // optional: show on the home page
   nav: [{ to: '', label: 'Play' }, { to: 'daily', label: 'Daily' }],
   howToPlay: ['Find every word in the grid.', 'Drag across the letters.'],
@@ -94,7 +95,36 @@ const game: GameManifest = {
 `xp` and `summary` get the player's history: `plays` and, per mode,
 `{ plays, best_time, best_low, best_high }`.
 
-## 4. Ship it
+## 4. Card thumbnail, resizing, shared pieces
+
+- **`preview.tsx`** is the animated picture on the game's card (home page and catalog).
+  It is placed in an absolutely positioned box, so render a full-bleed scene
+  (`<div className="absolute inset-0">…`). Use CSS animations or `useTicker` from
+  `src/platform/motion.ts`; keep WebGL out of thumbnails. `.tile-3d` / `.tile-3d-plane`
+  give you a tilted 3D stage. Without a preview the card shows a floating emoji.
+- **Resizable board**: add `resizable` to the manifest, lay the page out with
+  `<div className="stage-grid"><div className="stage-board">board…</div><div>side panel</div></div>`
+  and drop `<ResizeHandle />` (from `src/platform/stage.tsx`) inside the board's box.
+  The game bar then shows − / Size / + with presets and Fit to screen.
+- **Playing cards**: `src/platform/cards/PlayingCard.tsx` (3D flip, card backs, felt table).
+- **3D games** (Ludo, Carrom) use three.js, imported only from the game's own `scene.ts`
+  through a dynamic `import('./scene')`, so nobody downloads it until they open the game.
+
+## Where each game lives
+
+Everything a game needs is inside `src/games/<key>/`. To change one game, only open its folder:
+
+| Game | Folder | Main files |
+| --- | --- | --- |
+| Chess | `src/games/chess` | `ChessApp.tsx` (routes), `pages/` (each screen), `core/` (board, engine, coach, puzzles, online) |
+| Sudoku | `src/games/sudoku` | `Sudoku.tsx`, `engine.ts`, `look.tsx` (fonts, sizes, colours) |
+| Memory | `src/games/memory` | `Memory.tsx` |
+| Ludo 3D | `src/games/ludo` | `Ludo.tsx` (turns, UI), `engine.ts` (rules, computer), `scene.ts` (3D) |
+| Carrom 3D | `src/games/carrom` | `Carrom.tsx` (rules, controls), `physics.ts` (physics, computer), `scene.ts` (3D) |
+| Solitaire | `src/games/solitaire` | `Solitaire.tsx`, `engine.ts` |
+| Crazy Eights | `src/games/crazy-eights` | `CrazyEights.tsx`, `engine.ts` |
+
+## 5. Ship it
 
 `npm run lint && npm run build`, commit, push to `main`. GitHub Pages deploys it.
 Change `status` to `'live'` when it's ready.

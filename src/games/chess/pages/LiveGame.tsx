@@ -284,8 +284,8 @@ export default function LiveGamePage() {
   const ply = viewPly ?? history.length
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,560px)_1fr]">
-      <div className="space-y-2">
+    <div className="stage-grid">
+      <div className="stage-board space-y-2">
         {player(topColor)}
         <Board
           fen={shownFen}

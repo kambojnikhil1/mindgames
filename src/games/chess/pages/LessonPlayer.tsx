@@ -253,8 +253,8 @@ function StepView({ step, onDone, onMistake }: { step: LessonStep; onDone: () =>
   const hintSquares = hintShown && step.kind === 'moves' ? [step.moves[idx]?.slice(0, 2)].filter(Boolean) : []
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,520px)_1fr]">
-      <div>
+    <div className="stage-grid">
+      <div className="stage-board">
         {fen ? (
           <Board
             fen={fen}

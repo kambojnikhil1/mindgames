@@ -21,7 +21,8 @@ const sudoku: GameManifest = {
   load: () => import('./Sudoku'),
   settings: () => import('./settings'),
   preview: () => import('./preview'),
-  featured: 2,
+  featured: 4,
+  resizable: { default: 520, min: 280, max: 1000 },
   howToPlay: [
     'Every row, column and box must contain each symbol exactly once.',
     'Click a cell, then a symbol. Use notes (N) for candidates.',

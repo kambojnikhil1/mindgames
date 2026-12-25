@@ -202,8 +202,8 @@ function Explorer({ book, userId, onSaved }: { book: Book | null; userId: string
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,560px)_1fr]">
-      <div className="flex gap-2">
+    <div className="stage-grid">
+      <div className="stage-board flex gap-2">
         {engineOn && <EvalBar evaluation={evaluation} orientation={orientation} />}
         <div className="min-w-0 flex-1">
           <Board fen={fen} orientation={orientation} movableColor="both" lastMove={last} onMove={onMove} />
@@ -552,7 +552,8 @@ function DrillLine({ line, index, total, onFinish }: { line: RepLine; index: num
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,520px)_1fr]">
+    <div className="stage-grid">
+      <div className="stage-board">
       <Board
         fen={fen}
         orientation={line.color === 'w' ? 'white' : 'black'}
@@ -561,6 +562,7 @@ function DrillLine({ line, index, total, onFinish }: { line: RepLine; index: num
         arrows={wrongNow && expectedMove ? [{ from: expectedMove.from, to: expectedMove.to, color: 'rgba(16,185,129,0.85)' }] : []}
         onMove={onMove}
       />
+      </div>
       <div className="space-y-4">
         <div className="card space-y-2">
           <p className="text-xs uppercase tracking-wide text-slate-500">Line {index + 1} of {total} · you play {line.color === 'w' ? 'White' : 'Black'}</p>

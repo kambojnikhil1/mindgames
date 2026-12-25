@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { SITE_NAME } from '../config'
 import SupportButton from './SupportButton'
+import ContactButton from './ContactButton'
 import AchievementToast from './AchievementToast'
 import SocialPresence from './SocialPresence'
 import ThemePanel from './ThemePanel'
@@ -24,7 +25,8 @@ export default function Layout() {
   const location = useLocation()
   usePlayTimeTracker(location.pathname)
   // A game keeps its shell mounted while moving between its own sub-pages.
-  const pageKey = gameForPath(location.pathname)?.key ?? location.pathname
+  const game = gameForPath(location.pathname)
+  const pageKey = game?.key ?? location.pathname
   const navClass = ({ isActive }: { isActive: boolean }) =>
     `whitespace-nowrap rounded-full px-3 py-1.5 text-sm transition ${isActive ? 'bg-emerald-500/20 font-semibold text-emerald-300' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-50'}`
 
@@ -48,6 +50,7 @@ export default function Layout() {
           </div>
           <div className="flex items-center gap-2">
             <ThemePanel />
+            <ContactButton />
             <SupportButton />
             {user ? (
               <>
@@ -73,7 +76,7 @@ export default function Layout() {
           ))}
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      <main className={`mx-auto w-full flex-1 px-4 py-8 ${game?.resizable ? 'max-w-[1500px]' : 'max-w-6xl'}`}>
         <div key={pageKey} className="page-in">
           <Suspense fallback={<Spinner />}>
             <Outlet />
@@ -85,6 +88,7 @@ export default function Layout() {
       <footer className="border-t border-slate-800 py-6 text-center text-xs text-slate-500">
         <div className="flex flex-wrap items-center justify-center gap-3">
           <span>© {new Date().getFullYear()} {SITE_NAME} · Engine: Stockfish (GPLv3)</span>
+          <ContactButton className="text-xs" />
           <SupportButton className="text-xs" />
         </div>
       </footer>

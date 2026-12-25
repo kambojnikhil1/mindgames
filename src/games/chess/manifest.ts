@@ -31,6 +31,7 @@ const chess: GameManifest = {
   preview: () => import('./preview'),
   featured: 1,
   idleMinutes: 5,
+  resizable: { default: 560, min: 300, max: 1100 },
   nav: [
     { to: '', label: 'Home' },
     { to: 'play', label: 'vs Computer' },

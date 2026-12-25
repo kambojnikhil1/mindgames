@@ -1,0 +1,4 @@
+/* Ludo HUD effects. */
+@keyframes ludo-roll { 0%, 100% { transform: translate(-50%, 0) scale(1); } 50% { transform: translate(-50%, -4px) scale(1.06); } }
+.ludo-roll { animation: ludo-roll 1.2s ease-in-out infinite; }
+.ludo-roll:active { transform: translate(-50%, 0) scale(0.95); }

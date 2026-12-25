@@ -1,4 +1,4 @@
-import { Suspense, lazy, type ComponentType } from 'react'
+import { Suspense, lazy } from 'react'
 import { Link } from 'react-router-dom'
 import { useTheme } from '../lib/theme'
 import { GAMES, LIVE_GAMES, getGame } from '../platform/registry'
@@ -6,25 +6,12 @@ import GameTile from '../platform/GameTile'
 import type { GameManifest } from '../platform/types'
 import { useAuth } from '../lib/auth'
 import PortalStats from '../components/PortalStats'
+import WhyCarousel from '../components/WhyCarousel'
+import ContactButton from '../components/ContactButton'
 const TodayCard = lazy(() => import('../components/TodayCard'))
-const ChessDemo = lazy(() => import('../components/HomeDemos').then((m) => ({ default: m.ChessDemo })))
+const ChessDemo = lazy(() => import('../games/chess/demo').then((m) => ({ default: m.ChessDemo })))
 
-const FEATURED = LIVE_GAMES.filter((g) => g.featured).sort((a, b) => a.featured! - b.featured!).slice(0, 6)
-const previews = new Map<string, ComponentType>()
-const previewOf = (g: GameManifest) => {
-  if (!g.preview) return null
-  if (!previews.has(g.key)) previews.set(g.key, lazy(g.preview))
-  return previews.get(g.key)!
-}
-
-const BENEFITS = [
-  { icon: '🧠', title: 'Memory and focus', text: 'Holding a plan, remembering where the pairs are, keeping track of candidates: these all exercise working memory, the “mental notepad” we use for learning.' },
-  { icon: '🧩', title: 'Problem solving', text: 'Every puzzle is a small problem. You spot patterns, test ideas and check for mistakes: the same habits that help in maths and science.' },
-  { icon: '⏳', title: 'Patience and planning', text: 'Chess rewards thinking a few moves ahead and not grabbing the first idea. Practising that pause builds self-control.' },
-  { icon: '💪', title: 'A growth mindset', text: 'Levels, streaks and ratings make progress visible. Seeing effort turn into improvement teaches that ability grows with practice.' },
-  { icon: '😌', title: 'Calm, deep focus', text: 'A good puzzle can pull you into “flow”: full attention, time flies. A healthier break than endless scrolling.' },
-  { icon: '🤝', title: 'Learning from mistakes', text: 'The coach shows what went wrong and why. Losing becomes a lesson, and winning with friends is more fun.' },
-]
+const FEATURED = LIVE_GAMES.filter((g) => g.featured).sort((a, b) => a.featured! - b.featured!).slice(0, 9)
 
 export default function Home() {
   const { user, profile } = useAuth()
@@ -48,12 +35,13 @@ export default function Home() {
               )}
             </h1>
             <p className="mt-4 max-w-xl text-lg text-slate-300">
-              Chess with a friendly AI coach, Sudoku from tiny 4×4 to expert, and Memory with animal, dino and space cards. One account saves everything.
+              Chess with a friendly AI coach, 3D Ludo and Carrom, Solitaire and Crazy Eights, Sudoku from tiny 4×4 to expert, and Memory. One account saves everything.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link to="/chess/play" className="btn-primary px-5 py-3 text-base">♞ Play chess</Link>
               <Link to="/sudoku" className="btn-ghost px-5 py-3 text-base">🔢 Sudoku</Link>
-              <Link to="/memory" className="btn-ghost px-5 py-3 text-base">🧠 Memory</Link>
+              <Link to="/ludo" className="btn-ghost px-5 py-3 text-base">🎲 Ludo</Link>
+              <Link to="/carrom" className="btn-ghost px-5 py-3 text-base">🎯 Carrom</Link>
               <Link to="/dashboard" className="btn-ghost px-5 py-3 text-base">📊 My dashboard</Link>
             </div>
           </div>
@@ -72,19 +60,8 @@ export default function Home() {
           <h2 className="text-2xl font-bold">Pick a game</h2>
           <Link to="/games" className="font-semibold text-emerald-400 hover:underline">Browse all {LIVE_GAMES.length} games →</Link>
         </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          {FEATURED.map((g) => {
-            const Preview = previewOf(g)
-            return (
-              <GameTile key={g.key} game={g}>
-                {Preview && (
-                  <Suspense fallback={null}>
-                    <Preview />
-                  </Suspense>
-                )}
-              </GameTile>
-            )
-          })}
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURED.map((g) => <GameTile key={g.key} game={g} />)}
         </div>
         {GAMES.some((g) => g.status === 'soon') && (
           <p className="mt-3 text-sm text-slate-500">
@@ -103,15 +80,7 @@ export default function Home() {
             Games like these are a fun way to practise the thinking skills psychologists call <em>executive functions</em>: planning, focus, memory and self-control.
           </p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {BENEFITS.map((b) => (
-            <div key={b.title} className="card group">
-              <div className="mb-2 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-2xl transition group-hover:scale-110 group-hover:rotate-6">{b.icon}</div>
-              <h3 className="font-bold">{b.title}</h3>
-              <p className="mt-1 text-sm text-slate-400">{b.text}</p>
-            </div>
-          ))}
-        </div>
+        <WhyCarousel />
         <div className="mt-5 grid gap-4 md:grid-cols-[1.3fr_1fr]">
           <blockquote className="card relative overflow-hidden">
             <span className="absolute -left-1 -top-6 select-none text-8xl text-emerald-500/20">“</span>
@@ -145,6 +114,15 @@ export default function Home() {
           </p>
         </div>
         <Link to="/settings" className="btn-primary">Open settings</Link>
+      </section>
+
+      <section className="card flex flex-wrap items-center gap-4 border-sky-500/30">
+        <span className="text-4xl">💬</span>
+        <div className="flex-1">
+          <h2 className="text-lg font-bold">Ideas, changes or a bug?</h2>
+          <p className="text-sm text-slate-400">Ask for a new game or feature, suggest a change, or tell us what went wrong. We read every message.</p>
+        </div>
+        <ContactButton variant="primary" />
       </section>
     </div>
   )

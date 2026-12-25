@@ -1,5 +1,6 @@
 import { SUDOKU_SYMBOLS, useTheme } from '../../lib/theme'
 import { Section, SurfacePicker, chip } from '../../platform/ui'
+import { LookPanel } from './look'
 
 export default function SudokuSettings() {
   const { prefs, setPrefs } = useTheme()
@@ -15,8 +16,8 @@ export default function SudokuSettings() {
           ))}
         </div>
       </Section>
+      <LookPanel />
       <SurfacePicker value={prefs.sudokuSurface} onChange={(v) => setPrefs({ sudokuSurface: v })} title="Board material" />
     </div>
   )
 }
-

@@ -286,8 +286,8 @@ function GameView({
   const shownEval = coach.plyEvals[ply]
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,560px)_1fr]">
-      <div className="space-y-2">
+    <div className="stage-grid">
+      <div className="stage-board space-y-2">
         <PlayerRow name={label(topColor)} fen={fen} color={topColor} active={!result && game.turn() === topColor} thinking={thinking && topColor !== settings.color} />
         <div className="flex gap-2">
           {coachOn && prefs.evalBar && <EvalBar evaluation={shownEval ?? undefined} orientation={orientation} />}

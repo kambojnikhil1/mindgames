@@ -103,8 +103,8 @@ export default function PuzzleRush() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,560px)_1fr]">
-      <div className="relative">
+    <div className="stage-grid">
+      <div className="stage-board">
         {puzzle ? (
           <PuzzleSolver key={puzzle.id} puzzle={puzzle} onResult={onResult} allowHelp={false} />
         ) : (

@@ -7,6 +7,8 @@ import { playSound } from '../../lib/sound'
 import { formatTime, localBest, submitScore } from '../../lib/social'
 import { logActivity } from '../../lib/training'
 import { useAuth } from '../../lib/auth'
+import { ResizeHandle } from '../../platform/stage'
+import { FONTS, LookPanel, inkFor, useLookFont, useSudokuLook } from './look'
 
 interface SavedGame {
   mode: string // difficulty or 'daily'
@@ -44,6 +46,9 @@ function loadSaved(): SavedGame | null {
 export default function Sudoku() {
   const { user } = useAuth()
   const { prefs, setPrefs } = useTheme()
+  const [look] = useSudokuLook()
+  useLookFont(look.font)
+  const [showLook, setShowLook] = useState(false)
   const symbols = (SUDOKU_SYMBOLS[prefs.sudokuSymbols] ?? SUDOKU_SYMBOLS.numbers).symbols
   const [params, setParams] = useSearchParams()
   const [game, setGame] = useState<SavedGame | null>(() => {
@@ -290,52 +295,68 @@ export default function Sudoku() {
   const modeLabel = game.mode === 'daily' ? 'Daily' : DIFFICULTIES.find((d) => d.key === game.mode)?.label
 
   return (
-    <div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-[minmax(0,480px)_1fr]">
-      <div>
+    <div className="stage-grid">
+      <div className="stage-board">
         <div className="mb-2 flex items-center justify-between text-sm text-slate-400">
           <span>{modeLabel} · mistakes {game.mistakes} · hints {game.hints}</span>
           <span className="font-mono text-lg text-slate-100">{formatTime(elapsed)}</span>
         </div>
         <div className="relative">
-          <div className={`grid aspect-square overflow-hidden rounded-xl border-2 shadow-xl ${surf ? 'border-[3px]' : 'border-slate-400 bg-slate-900'} ${paused ? 'blur-md' : ''}`}
-            style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, ...(surf ? { background: surf.board, borderColor: surf.line, backdropFilter: prefs.sudokuSurface === 'glass' ? 'blur(10px)' : undefined } : {}) }}
-            role="grid" aria-label="Sudoku board">
+          <div
+            className={`grid aspect-square overflow-hidden rounded-xl shadow-xl ${surf ? 'border-[3px]' : 'border-2 border-slate-400 bg-slate-900'} ${paused ? 'blur-md' : ''}`}
+            style={{
+              // Equal rows AND columns: without explicit rows the first and last rows grew or shrank with their content.
+              gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${n}, minmax(0, 1fr))`,
+              containerType: 'inline-size',
+              fontFamily: FONTS[look.font]?.family,
+              ...(surf ? { background: surf.board, borderColor: surf.line, backdropFilter: prefs.sudokuSurface === 'glass' ? 'blur(10px)' : undefined } : {}),
+            }}
+            role="grid"
+            aria-label="Sudoku board"
+          >
             {game.values.map((v, i) => {
               const given = !!game.puzzle[i]
               const wrong = showErrors && v && v !== game.solution[i]
               const isSel = selected === i
-              const related = selected !== null && (rowOf(i) === rowOf(selected) || colOf(i) === colOf(selected) || boxOf(i) === boxOf(selected))
-              const same = sel && v === sel
+              const related = look.areaHighlight && selected !== null && (rowOf(i) === rowOf(selected) || colOf(i) === colOf(selected) || boxOf(i) === boxOf(selected))
+              const same = look.sameHighlight && sel && v === sel
               const r = rowOf(i), c = colOf(i)
+              const ink = v && !wrong && !emoji ? inkFor(look, v, given) : null
+              // Inner lines only: the board's own border draws the outside edge.
+              const right = c < n - 1 ? (c % bc === bc - 1 ? 'thick' : 'thin') : null
+              const bottom = r < n - 1 ? (r % br === br - 1 ? 'thick' : 'thin') : null
               return (
                 <button
                   key={i}
                   role="gridcell"
                   aria-label={`Row ${r + 1} column ${c + 1}${v ? `, ${show(v)}` : ', empty'}`}
                   onClick={() => setSelected(i)}
-                  style={
-                    surf
+                  style={{
+                    fontSize: `calc(${(100 / n) * (emoji ? 0.55 : 0.62) * look.size}cqw)`,
+                    fontWeight: given ? (look.bold ? 700 : 500) : look.bold ? 600 : 400,
+                    ...(surf
                       ? {
-                          borderRightColor: c % bc === bc - 1 ? surf.line : thin,
-                          borderBottomColor: r % br === br - 1 ? surf.line : thin,
+                          borderRightColor: right === 'thick' ? surf.line : thin,
+                          borderBottomColor: bottom === 'thick' ? surf.line : thin,
                           background: isSel ? 'color-mix(in oklab, var(--a-500) 45%, transparent)' : same ? 'color-mix(in oklab, var(--a-500) 25%, transparent)' : related ? 'color-mix(in oklab, var(--a-500) 10%, transparent)' : surf.cell,
                           color: given ? surf.given : wrong ? '#dc2626' : prefs.sudokuSurface === 'glass' ? 'var(--a-300)' : 'var(--a-700)',
                         }
-                      : undefined
-                  }
+                      : {}),
+                    ...(ink ? { color: ink } : {}),
+                  }}
                   className={[
-                    'relative flex items-center justify-center transition-colors',
-                    n === 9 ? 'text-xl sm:text-2xl' : n === 6 ? 'text-2xl sm:text-4xl' : 'text-4xl sm:text-6xl',
-                    c % bc === bc - 1 && c < n - 1 ? 'border-r-2 border-r-slate-400' : 'border-r border-r-slate-700',
-                    r % br === br - 1 && r < n - 1 ? 'border-b-2 border-b-slate-400' : 'border-b border-b-slate-700',
+                    'relative flex min-h-0 min-w-0 items-center justify-center overflow-hidden leading-none transition-colors',
+                    right === 'thick' ? 'border-r-2 border-r-slate-400' : right ? 'border-r border-r-slate-700' : '',
+                    bottom === 'thick' ? 'border-b-2 border-b-slate-400' : bottom ? 'border-b border-b-slate-700' : '',
                     isSel ? 'bg-emerald-600/50' : same ? 'bg-emerald-500/25' : related ? 'bg-slate-800' : '',
-                    given ? 'font-semibold text-slate-100' : wrong ? 'text-red-400' : 'text-emerald-300',
+                    given ? 'text-slate-100' : wrong ? 'text-red-400' : 'text-emerald-300',
                   ].join(' ')}
                 >
                   {v ? (
-                    <span key={v} className={`pop ${emoji && wrong ? 'rounded-full ring-2 ring-red-500' : ''}`}>{show(v)}</span>
+                    <span key={v} className={`pop ${emoji && wrong ? 'rounded-full ring-2 ring-red-500' : ''} ${given && ink ? 'drop-shadow-[0_1px_0_rgba(0,0,0,0.25)]' : ''}`}>{show(v)}</span>
                   ) : game.notes[i] ? (
-                    <span className={`grid h-full w-full p-0.5 text-[9px] leading-none text-slate-400 sm:text-[11px] ${n === 4 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                    <span className={`grid h-full w-full p-0.5 leading-none text-slate-400 ${n === 4 ? 'grid-cols-2' : 'grid-cols-3'}`} style={{ fontSize: `calc(${(100 / n) * 0.24 * Math.min(look.size, 1.2)}cqw)`, fontWeight: 400 }}>
                       {digits.map((d) => (
                         <span key={d} className="flex items-center justify-center">{game.notes[i] & (1 << d) ? show(d) : ''}</span>
                       ))}
@@ -350,6 +371,7 @@ export default function Sudoku() {
               <span className="btn-primary px-6 py-3 text-lg">▶ Resume</span>
             </button>
           )}
+          <ResizeHandle />
         </div>
       </div>
 
@@ -377,7 +399,8 @@ export default function Sudoku() {
                   key={d}
                   disabled={counts[d] >= n}
                   onClick={() => selected !== null && setCell(selected, d)}
-                  className="rounded-xl bg-slate-800 py-3 text-2xl font-semibold transition hover:-translate-y-0.5 hover:bg-slate-700 disabled:opacity-30"
+                  className="rounded-xl bg-slate-800 py-3 text-3xl font-semibold transition hover:-translate-y-0.5 hover:bg-slate-700 disabled:opacity-30"
+                  style={{ fontFamily: FONTS[look.font]?.family, color: emoji ? undefined : (inkFor(look, d, false) ?? undefined) }}
                   aria-label={`Enter ${show(d)}`}
                 >
                   {show(d)}
@@ -398,6 +421,13 @@ export default function Sudoku() {
               <input type="checkbox" className="accent-emerald-500" checked={showErrors} onChange={(e) => setShowErrors(e.target.checked)} /> Show mistakes in red
             </label>
             <SymbolPicker />
+            <div className="card p-4">
+              <button className="flex w-full items-center justify-between text-sm font-semibold" onClick={() => setShowLook(!showLook)} aria-expanded={showLook}>
+                <span>🎨 Look: font, size and colours</span>
+                <span className="text-slate-500">{showLook ? '▲' : '▼'}</span>
+              </button>
+              {showLook && <div className="mt-4"><LookPanel compact /></div>}
+            </div>
             <p className="text-xs text-slate-500">Keyboard: 1–{n} to fill, arrows to move, Backspace to erase, N for notes. Hints add 30 seconds.</p>
             <button className="text-sm text-slate-500 hover:text-slate-300" onClick={() => confirm('Start a different puzzle? This one will be lost.') && setGame(null)}>
               ← New puzzle

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { touchPresence } from '../lib/social'
-import { acceptChallenge, declineChallenge, describeTc, displayName, incomingChallenges, watch, type Challenge } from '../chess/online'
+import { acceptChallenge, declineChallenge, describeTc, displayName, incomingChallenges, watch, type Challenge } from '../games/chess/core/online'
 
 /** Keeps "online" status fresh and pops up direct challenges from other players. */
 export default function SocialPresence() {

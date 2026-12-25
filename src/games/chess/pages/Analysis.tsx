@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { Chess } from 'chess.js'
-import Board from '../../chess/Board'
-import { getEngine, type EngineEval } from '../../chess/engine'
-import { analyzeGame, CLASS_STYLE, MOVE_CLASSES, formatEval, type GameAnalysis } from '../../chess/analysis'
-import { loadBook } from '../../chess/openings'
-import { explainAnalyzed } from '../../chess/coach'
-import { EvalBar, EvalGraph, MoveBadge, MoveList } from '../../chess/widgets'
-import { getGame, saveAccuracy } from '../../chess/games'
+import Board from '../core/Board'
+import { getEngine, type EngineEval } from '../core/engine'
+import { analyzeGame, CLASS_STYLE, MOVE_CLASSES, formatEval, type GameAnalysis } from '../core/analysis'
+import { loadBook } from '../core/openings'
+import { explainAnalyzed } from '../core/coach'
+import { EvalBar, EvalGraph, MoveBadge, MoveList } from '../core/widgets'
+import { getGame, saveAccuracy } from '../core/games'
 
 const DEPTH = 12
 

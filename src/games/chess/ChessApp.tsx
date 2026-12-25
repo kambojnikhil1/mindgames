@@ -2,22 +2,22 @@
 import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 
-const ChessHome = lazy(() => import('../../pages/chess/ChessHome'))
-const PlayAI = lazy(() => import('../../pages/chess/PlayAI'))
-const Analysis = lazy(() => import('../../pages/chess/Analysis'))
-const History = lazy(() => import('../../pages/chess/History'))
-const Puzzles = lazy(() => import('../../pages/chess/Puzzles'))
-const PuzzleRush = lazy(() => import('../../pages/chess/PuzzleRush'))
-const Progress = lazy(() => import('../../pages/chess/Progress'))
-const Online = lazy(() => import('../../pages/chess/Online'))
-const ChallengePage = lazy(() => import('../../pages/chess/ChallengePage'))
-const LiveGamePage = lazy(() => import('../../pages/chess/LiveGame'))
-const Lessons = lazy(() => import('../../pages/chess/Lessons'))
-const LessonPlayer = lazy(() => import('../../pages/chess/LessonPlayer'))
-const Openings = lazy(() => import('../../pages/chess/Openings'))
-const Achievements = lazy(() => import('../../pages/chess/Achievements'))
-const Tournaments = lazy(() => import('../../pages/chess/Tournaments'))
-const TournamentPage = lazy(() => import('../../pages/chess/TournamentPage'))
+const ChessHome = lazy(() => import('./pages/ChessHome'))
+const PlayAI = lazy(() => import('./pages/PlayAI'))
+const Analysis = lazy(() => import('./pages/Analysis'))
+const History = lazy(() => import('./pages/History'))
+const Puzzles = lazy(() => import('./pages/Puzzles'))
+const PuzzleRush = lazy(() => import('./pages/PuzzleRush'))
+const Progress = lazy(() => import('./pages/Progress'))
+const Online = lazy(() => import('./pages/Online'))
+const ChallengePage = lazy(() => import('./pages/ChallengePage'))
+const LiveGamePage = lazy(() => import('./pages/LiveGame'))
+const Lessons = lazy(() => import('./pages/Lessons'))
+const LessonPlayer = lazy(() => import('./pages/LessonPlayer'))
+const Openings = lazy(() => import('./pages/Openings'))
+const Achievements = lazy(() => import('./pages/Achievements'))
+const Tournaments = lazy(() => import('./pages/Tournaments'))
+const TournamentPage = lazy(() => import('./pages/TournamentPage'))
 
 export default function ChessApp() {
   return (

@@ -1,9 +1,9 @@
 // Puzzle data and progress. Uses Supabase RPCs when signed in (rating is computed
 // on the server), and a bundled sample + localStorage for guests.
-import { supabase } from '../lib/supabase'
+import { supabase } from '../../../lib/supabase'
 import { DEFAULT_RATING, glicko2, type Rating } from './glicko'
-import { checkAchievements, logActivity } from '../lib/training'
-import { asset } from '../lib/paths'
+import { checkAchievements, logActivity } from '../../../lib/training'
+import { asset } from '../../../lib/paths'
 
 export interface Puzzle {
   id: string

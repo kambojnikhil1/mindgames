@@ -1,8 +1,8 @@
-import { useChessPrefs } from '../games/chess/prefs'
+import { useChessPrefs } from '../prefs'
 import { useEffect, useRef, useState } from 'react'
 import { Chess, type Square } from 'chess.js'
 import Board, { type BoardArrow } from './Board'
-import { playMoveSound, sounds } from './sound'
+import { playMoveSound, sounds } from '../../../lib/sound'
 import type { Puzzle } from './puzzles'
 
 export type SolverStatus = 'loading' | 'playing' | 'wrong' | 'solved' | 'failed-solved' | 'revealed'

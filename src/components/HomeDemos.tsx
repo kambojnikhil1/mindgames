@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Chess } from 'chess.js'
-import Board from '../chess/Board'
+import Board from '../games/chess/core/Board'
 import { generate } from '../games/sudoku/engine'
 import { MEMORY_PACKS, SUDOKU_SYMBOLS, useTheme } from '../lib/theme'
 

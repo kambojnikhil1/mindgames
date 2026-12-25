@@ -1,7 +1,7 @@
 // Shared training state: lesson progress, guest activity log, streaks, achievements.
 // Signed-in users are stored in Supabase; guests in localStorage.
 import { supabase } from './supabase'
-import { LESSONS, type Level } from '../chess/lessons'
+import { LESSONS, type Level } from '../games/chess/core/lessons'
 
 const local = {
   get<T>(key: string, fallback: T): T {

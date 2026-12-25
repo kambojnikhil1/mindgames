@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../lib/auth'
-import { isSupabaseConfigured } from '../../lib/supabase'
+import { useAuth } from '../../../lib/auth'
+import { isSupabaseConfigured } from '../../../lib/supabase'
 import {
   TIME_CONTROLS,
   acceptChallenge,
@@ -16,7 +16,7 @@ import {
   watch,
   type Challenge,
   type LiveGame,
-} from '../../chess/online'
+} from '../core/online'
 
 export default function Online() {
   const { user, loading } = useAuth()

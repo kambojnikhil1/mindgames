@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { puzzleStats, themeName, type PuzzleStats } from '../../chess/puzzles'
-import { listGames, type SavedGame } from '../../chess/games'
-import { AI_LEVELS } from '../../chess/engine'
-import { useAuth } from '../../lib/auth'
-import { supabase } from '../../lib/supabase'
+import { puzzleStats, themeName, type PuzzleStats } from '../core/puzzles'
+import { listGames, type SavedGame } from '../core/games'
+import { AI_LEVELS } from '../core/engine'
+import { useAuth } from '../../../lib/auth'
+import { supabase } from '../../../lib/supabase'
 
 const dayKey = (d: Date) => d.toISOString().slice(0, 10)
 

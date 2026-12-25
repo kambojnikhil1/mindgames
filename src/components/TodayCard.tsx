@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LESSONS } from '../chess/lessons'
-import { isDue, listRepertoire } from '../chess/openings'
+import { LESSONS } from '../games/chess/core/lessons'
+import { isDue, listRepertoire } from '../games/chess/core/openings'
 import { getLessonProgress, getStreak } from '../lib/training'
 import { useAuth } from '../lib/auth'
 

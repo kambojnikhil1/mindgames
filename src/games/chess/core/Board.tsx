@@ -1,8 +1,8 @@
-import { useChessPrefs } from '../games/chess/prefs'
+import { useChessPrefs } from '../prefs'
 import { useId, useMemo, useState, type CSSProperties } from 'react'
 import { Chess, type Square } from 'chess.js'
 import { Chessboard, defaultPieces } from 'react-chessboard'
-import { BOARDS, PIECE_SETS, useTheme } from '../lib/theme'
+import { BOARDS, PIECE_SETS, useTheme } from '../../../lib/theme'
 import type { MoveClass } from './analysis'
 import { MoveBadge } from './widgets'
 

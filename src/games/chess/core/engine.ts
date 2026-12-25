@@ -1,4 +1,4 @@
-import { asset } from '../lib/paths'
+import { asset } from '../../../lib/paths'
 // Thin wrapper around Stockfish (WASM, lite single-threaded) running in a Web Worker.
 // Jobs run one at a time; each job sends UCI commands and resolves on "bestmove".
 

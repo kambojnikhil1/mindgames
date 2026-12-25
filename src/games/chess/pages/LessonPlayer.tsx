@@ -1,14 +1,14 @@
-import { useChessPrefs } from '../../games/chess/prefs'
+import { useChessPrefs } from '../prefs'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Chess } from 'chess.js'
-import Board from '../../chess/Board'
-import { LESSONS, lessonByKey, type LessonStep } from '../../chess/lessons'
-import { getEngine } from '../../chess/engine'
-import { playMoveSound, sounds } from '../../chess/sound'
-import { checkAchievements, completeLesson } from '../../lib/training'
-import { useAuth } from '../../lib/auth'
-import { celebrate } from '../../lib/celebrate'
+import Board from '../core/Board'
+import { LESSONS, lessonByKey, type LessonStep } from '../core/lessons'
+import { getEngine } from '../core/engine'
+import { playMoveSound, sounds } from '../../../lib/sound'
+import { checkAchievements, completeLesson } from '../../../lib/training'
+import { useAuth } from '../../../lib/auth'
+import { celebrate } from '../../../lib/celebrate'
 
 type Status = { tone: 'neutral' | 'good' | 'bad'; text: string }
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Chess } from 'chess.js'
-import Board from '../../chess/Board'
-import { EvalBar } from '../../chess/widgets'
-import { formatEval } from '../../chess/analysis'
-import { getEngine, type EngineEval } from '../../chess/engine'
-import { playMoveSound, sounds } from '../../chess/sound'
+import Board from '../core/Board'
+import { EvalBar } from '../core/widgets'
+import { formatEval } from '../core/analysis'
+import { getEngine, type EngineEval } from '../core/engine'
+import { playMoveSound, sounds } from '../../../lib/sound'
 import {
   STARTERS,
   addLines,
@@ -20,9 +20,9 @@ import {
   recordReview,
   sansOf,
   type RepLine,
-} from '../../chess/openings'
-import { checkAchievements } from '../../lib/training'
-import { useAuth } from '../../lib/auth'
+} from '../core/openings'
+import { checkAchievements } from '../../../lib/training'
+import { useAuth } from '../../../lib/auth'
 
 type Book = Awaited<ReturnType<typeof loadBook>>
 type Tab = 'explore' | 'repertoire' | 'drill'

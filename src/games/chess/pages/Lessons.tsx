@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LESSONS, LEVELS } from '../../chess/lessons'
-import { getLessonProgress, type LessonProgress } from '../../lib/training'
-import { useAuth } from '../../lib/auth'
+import { LESSONS, LEVELS } from '../core/lessons'
+import { getLessonProgress, type LessonProgress } from '../../../lib/training'
+import { useAuth } from '../../../lib/auth'
 
 export default function Lessons() {
   const { user, loading } = useAuth()

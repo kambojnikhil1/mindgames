@@ -1,6 +1,6 @@
 // Arena tournaments: join any time during the event, get paired as soon as you are free,
 // win 2 / draw 1 / loss 0, double points on a streak of two or more wins.
-import { supabase } from '../lib/supabase'
+import { supabase } from '../../../lib/supabase'
 
 const db = () => {
   if (!supabase) throw new Error('Supabase is not configured')

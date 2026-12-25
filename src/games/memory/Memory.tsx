@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { formatTime, localBest, submitScore } from '../../lib/social'
 import { logActivity } from '../../lib/training'
 import { useAuth } from '../../lib/auth'
-import { sounds } from '../../chess/sound'
+import { sounds } from '../../lib/sound'
 import { MEMORY_PACKS, SURFACES, useTheme } from '../../lib/theme'
 import { celebrate } from '../../lib/celebrate'
 

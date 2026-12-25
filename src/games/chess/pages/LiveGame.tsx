@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Chess } from 'chess.js'
-import Board from '../../chess/Board'
-import { Captured, MoveList } from '../../chess/widgets'
-import { playMoveSound, sounds } from '../../chess/sound'
-import { useAuth } from '../../lib/auth'
-import { checkAchievements } from '../../lib/training'
-import ReportDialog from '../../components/ReportDialog'
-import Celebrate from '../../components/Celebrate'
+import Board from '../core/Board'
+import { Captured, MoveList } from '../core/widgets'
+import { playMoveSound, sounds } from '../../../lib/sound'
+import { useAuth } from '../../../lib/auth'
+import { checkAchievements } from '../../../lib/training'
+import ReportDialog from '../../../components/ReportDialog'
+import Celebrate from '../../../components/Celebrate'
 import {
   abortGame,
   acceptChallenge,
@@ -28,8 +28,8 @@ import {
   serverOffset,
   watch,
   type LiveGame,
-} from '../../chess/online'
-import { supabase } from '../../lib/supabase'
+} from '../core/online'
+import { supabase } from '../../../lib/supabase'
 
 const ABANDON_MS = 60_000
 

@@ -1,6 +1,6 @@
 // Save and load finished chess games: Supabase when signed in, localStorage otherwise.
-import { supabase } from '../lib/supabase'
-import { checkAchievements, logActivity } from '../lib/training'
+import { supabase } from '../../../lib/supabase'
+import { checkAchievements, logActivity } from '../../../lib/training'
 
 export interface SavedGame {
   id: string

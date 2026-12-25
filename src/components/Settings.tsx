@@ -1,6 +1,6 @@
 import { ACCENTS, BACKGROUNDS, PRESETS, useTheme } from '../lib/theme'
 import { celebrate } from '../lib/celebrate'
-import { playSound } from '../chess/sound'
+import { playSound } from '../lib/sound'
 import { Section, Toggle, chip } from '../platform/ui'
 
 /** Portal-wide look and feel. Each game's own options live inside that game (⚙ in its bar). */

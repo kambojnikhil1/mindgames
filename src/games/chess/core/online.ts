@@ -1,7 +1,7 @@
 // Games between people: challenges, live games, actions. Needs Supabase.
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { supabase } from '../lib/supabase'
-import { siteUrl } from '../lib/paths'
+import { supabase } from '../../../lib/supabase'
+import { siteUrl } from '../../../lib/paths'
 
 export interface TimeControl {
   label: string

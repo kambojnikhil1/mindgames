@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useAuth } from '../../lib/auth'
-import { watch } from '../../chess/online'
+import { useAuth } from '../../../lib/auth'
+import { watch } from '../core/online'
 import {
   countdown,
   endsAt,
@@ -14,7 +14,7 @@ import {
   withdrawTournament,
   type Standing,
   type Tournament,
-} from '../../chess/tournaments'
+} from '../core/tournaments'
 
 export default function TournamentPage() {
   const { id = '' } = useParams()

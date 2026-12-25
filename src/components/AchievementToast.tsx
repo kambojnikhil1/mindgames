@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { onAchievements, type AchievementDef } from '../lib/training'
-import { sounds } from '../chess/sound'
+import { sounds } from '../lib/sound'
 
 /** Pops up when new achievements are earned anywhere in the app. */
 export default function AchievementToast() {

@@ -4,8 +4,8 @@
 import { createRequire } from 'node:module'
 import { Chess } from 'chess.js'
 import { readFileSync } from 'node:fs'
-import { LESSONS } from '../src/chess/lessons.ts'
-import { STARTERS } from '../src/chess/starters.ts'
+import { LESSONS } from '../src/games/chess/core/lessons.ts'
+import { STARTERS } from '../src/games/chess/core/starters.ts'
 
 const require = createRequire(import.meta.url)
 const engine = await new Promise((resolve) => {

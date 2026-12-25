@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ACHIEVEMENTS, checkAchievements, earnedAchievements, getStreak } from '../../lib/training'
-import { useAuth } from '../../lib/auth'
+import { ACHIEVEMENTS, checkAchievements, earnedAchievements, getStreak } from '../../../lib/training'
+import { useAuth } from '../../../lib/auth'
 
 export default function Achievements() {
   const { user, loading } = useAuth()

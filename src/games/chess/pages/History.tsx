@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { listGames, type SavedGame } from '../../chess/games'
-import { AI_LEVELS } from '../../chess/engine'
-import { useAuth } from '../../lib/auth'
+import { listGames, type SavedGame } from '../core/games'
+import { AI_LEVELS } from '../core/engine'
+import { useAuth } from '../../../lib/auth'
 
 function outcome(g: SavedGame): 'win' | 'loss' | 'draw' | 'unfinished' {
   if (g.result === '1/2-1/2') return 'draw'

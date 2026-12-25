@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useAuth } from '../../lib/auth'
-import { acceptChallenge, challengeUrl, declineChallenge, describeTc, displayName, getChallenge, watch, type Challenge } from '../../chess/online'
+import { useAuth } from '../../../lib/auth'
+import { acceptChallenge, challengeUrl, declineChallenge, describeTc, displayName, getChallenge, watch, type Challenge } from '../core/online'
 
 export default function ChallengePage() {
   const { id = '' } = useParams()

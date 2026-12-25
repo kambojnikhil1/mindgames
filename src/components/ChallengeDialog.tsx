@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { TIME_CONTROLS, createChallenge } from '../chess/online'
+import { TIME_CONTROLS, createChallenge } from '../games/chess/core/online'
 import { useAuth } from '../lib/auth'
 
 /** Pick a time control and send a direct challenge to one player. */

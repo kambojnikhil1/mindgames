@@ -1,8 +1,8 @@
 // Opening book (Lichess chess-openings, CC0) and the personal repertoire with spaced repetition.
 import { Chess } from 'chess.js'
-import { supabase } from '../lib/supabase'
-import { logActivity } from '../lib/training'
-import { asset } from '../lib/paths'
+import { supabase } from '../../../lib/supabase'
+import { logActivity } from '../../../lib/training'
+import { asset } from '../../../lib/paths'
 export { STARTERS } from './starters'
 
 // ---------------------------------------------------------------------------

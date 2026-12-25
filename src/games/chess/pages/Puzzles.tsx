@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import PuzzleSolver from '../../chess/PuzzleSolver'
-import { FILTER_THEMES, nextPuzzle, puzzleStats, recordAttempt, themeName, type AttemptResult, type Puzzle, type PuzzleMode } from '../../chess/puzzles'
-import { useAuth } from '../../lib/auth'
-import { celebrate } from '../../lib/celebrate'
+import PuzzleSolver from '../core/PuzzleSolver'
+import { FILTER_THEMES, nextPuzzle, puzzleStats, recordAttempt, themeName, type AttemptResult, type Puzzle, type PuzzleMode } from '../core/puzzles'
+import { useAuth } from '../../../lib/auth'
+import { celebrate } from '../../../lib/celebrate'
 
 type Mode = Extract<PuzzleMode, 'rated' | 'review' | 'daily'>
 

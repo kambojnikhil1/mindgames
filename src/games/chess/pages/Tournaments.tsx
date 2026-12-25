@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../lib/auth'
-import { isSupabaseConfigured } from '../../lib/supabase'
-import { TIME_CONTROLS } from '../../chess/online'
-import { countdown, createTournament, endsAt, listTournaments, statusOf, tcLabel, type Tournament } from '../../chess/tournaments'
+import { useAuth } from '../../../lib/auth'
+import { isSupabaseConfigured } from '../../../lib/supabase'
+import { TIME_CONTROLS } from '../core/online'
+import { countdown, createTournament, endsAt, listTournaments, statusOf, tcLabel, type Tournament } from '../core/tournaments'
 
 export default function Tournaments() {
   const { user } = useAuth()

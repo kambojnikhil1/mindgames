@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import PuzzleSolver from '../../chess/PuzzleSolver'
-import { nextPuzzle, recordAttempt, type Puzzle } from '../../chess/puzzles'
-import { sounds } from '../../chess/sound'
-import { useAuth } from '../../lib/auth'
+import PuzzleSolver from '../core/PuzzleSolver'
+import { nextPuzzle, recordAttempt, type Puzzle } from '../core/puzzles'
+import { sounds } from '../../../lib/sound'
+import { useAuth } from '../../../lib/auth'
 
 const DURATION = 180 // seconds
 const MAX_STRIKES = 3

@@ -1,3 +1,3 @@
 S=$FARM_WORK; D=$(cd "$(dirname "$0")/../../public/farm" && pwd); G=$S/gt/node_modules/.bin/gltf-transform
 pk(){ local n=$1 sz=$2; $G resize $S/out/$n.glb $S/work/$n.1.glb --width $sz --height $sz >/dev/null 2>&1 || cp $S/out/$n.glb $S/work/$n.1.glb; $G webp $S/work/$n.1.glb $S/work/$n.2.glb --quality 80 >/dev/null 2>&1; $G prune $S/work/$n.2.glb $S/work/$n.3.glb >/dev/null 2>&1; $G meshopt $S/work/$n.3.glb $D/$n.glb --level medium 2>&1 | grep -i error; }
-for a in ${LIST:-hen rooster cow horse buildings:768 trees:64 props:512 truck:512}; do n=${a%%:*}; z=${a##*:}; [ "$n" = "$z" ] && z=1024; pk $n $z & done; wait; ls -la $D
+for a in ${LIST:-hen rooster cow horse buildings:768 trees:64 props:512 truck:512 sheep:512 fox:256 dog:256 pig:256 factories:512 doe:512 stag:512 rabbit:512 raven:512 butterfly:256}; do n=${a%%:*}; z=${a##*:}; [ "$n" = "$z" ] && z=1024; pk $n $z & done; wait; ls -la $D

@@ -2,8 +2,8 @@
 // The land, village and weather are in world.ts, grass in grass.ts, animals in critters.ts, positions in layout.ts.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { ANIMALS, FREE, GOODS, SHOPS, SHOP_KEYS, type Difficulty, type Good, type Kind, type Level, type Mode, type Shop, type Upgrades } from './data'
-import { FarmGame, LIFE, type Animal, type FarmEvent, type Fox, type Item } from './engine'
+import { ANIMALS, FREE, KINDS, GOODS, GOOD_KEYS, SHOPS, SHOP_KEYS, type Difficulty, type Good, type Kind, type Level, type Mode, type Shop, type Upgrades } from './data'
+import { FarmGame, LIFE, type Animal, type FarmEvent, type Fox, type Item, type Order } from './engine'
 import { onLawn, skinned, Walker, Wildlife } from './critters'
 import { FieldGrass } from './grass'
 import { FH, FW, FX0, FZ0, LAYOUT, type Quality } from './layout'
@@ -13,11 +13,14 @@ import { buildWorld, loadAssets, parts, place, weather, type Assets, type World 
 /** What the screens around the farm need to know. */
 export interface FarmState {
   coins: number; earned: number; water: number; maxWater: number; store: Record<Good, number>; used: number; capacity: number; truckSize: number; trip: number
+  goods: Good[]; made: Record<Good, number>; price: Record<Good, number>; wanted: Good | null; wantedLeft: number
+  orders: Order[]; served: number; chased: number; shelves: number; shelfPrice: number; load: Record<Good, number>; value: number; rain: boolean
+  shops: Record<Shop, 'none' | 'plot' | 'idle' | 'busy'>
   counts: Record<Kind, number>; hungry: number; progress: number[]; time: number; limit: number; stars: number; over: 'won' | 'lost' | null; lost: number; foxes: number
 }
 
 const HEN_SIZE = 0.84 / 12.65 // the hen model is 12.65 units tall
-const SIZE: Record<Kind, number> = { hen: 1, sheep: 1.12, cow: 1.04 }
+const SIZE: Record<Kind, number> = { hen: 1, sheep: 1.12, cow: 1.04, pig: 1 }
 const WELL = new THREE.Vector3(LAYOUT.well.x, 0, LAYOUT.well.z)
 const STORE_DOOR = new THREE.Vector3(LAYOUT.store.x - 0.6, 0.75, LAYOUT.store.z + 1.1)
 const TRUCK_HOME = new THREE.Vector3(LAYOUT.truck.x, 0, LAYOUT.truck.z)
@@ -36,7 +39,7 @@ interface AnimalView { root: THREE.Object3D; hen?: HenView; walker?: Walker; siz
 interface ItemView { mesh: THREE.Group; hit: THREE.Mesh; ring: THREE.Mesh; born: number; body: THREE.Object3D }
 interface FoxView { w: Walker; hit: THREE.Mesh; ring: THREE.Mesh; hen: HenView | null }
 interface Fx { obj: THREE.Object3D; t: number; life: number; update: (k: number, dt: number) => void; done?: () => void }
-type Target = { kind: 'fox'; id: number } | { kind: 'item'; id: number } | { kind: 'shop'; shop: Shop } | { kind: 'truck' } | { kind: 'cell'; i: number } | null
+type Target = { kind: 'fox'; id: number } | { kind: 'item'; id: number } | { kind: 'shop'; shop: Shop } | { kind: 'truck' | 'store' } | { kind: 'cell'; i: number } | null
 
 function pickQuality(q: 'auto' | Quality): Quality {
   if (q !== 'auto') return q
@@ -50,7 +53,9 @@ function pickQuality(q: 'auto' | Quality): Quality {
 export class FarmScene {
   onState: (s: FarmState) => void = () => {}
   onToast: (t: string) => void = () => {}
-  /** The player tapped the truck or the store. */
+  /** The player tapped the store. */
+  onStore: () => void = () => {}
+  /** The player tapped the truck. */
   onMarket: () => void = () => {}
   onEnd: (won: boolean) => void = () => {}
   sound: FarmSound | null = null
@@ -99,7 +104,9 @@ export class FarmScene {
   private storeHit!: THREE.Mesh
   private shopHit = {} as Record<Shop, THREE.Mesh>
   private badges = {} as Record<Shop, { sprite: THREE.Sprite; cv: HTMLCanvasElement; key: string }>
-  private spin = { bakery: 0, dairy: 0, weaver: 0 } as Record<Shop, number>
+  private storeBadge!: { sprite: THREE.Sprite; cv: HTMLCanvasElement; key: string }
+  private shower!: { mesh: THREE.LineSegments; time: { value: number }; fade: { value: number } }
+  private spin = { bakery: 0, dairy: 0, weaver: 0, kitchen: 0 } as Record<Shop, number>
   private hover!: THREE.Mesh
   private crates: THREE.Object3D[] = []
   private soft!: THREE.Texture
@@ -159,6 +166,7 @@ export class FarmScene {
     this.storeCrates()
     this.makeTruck()
     this.makeTargets()
+    this.makeRain()
     this.birds()
     this.wild = new Wildlife(this.scene, a, this.world.weather, this.quality)
     this.wild.onCall = (n, x) => !this.demo && this.sound?.play(n, n === 'raven' ? 0.5 : 0.25, x)
@@ -192,8 +200,8 @@ export class FarmScene {
   }
   /** The peaceful farm behind the menu. */
   rest() {
-    const up = { well: 0, soil: 3, store: 3, truck: 0, bakery: 0, weaver: 0, dairy: 0, dog: 1 }
-    this.setGame(new FarmGame({ ...FREE, start: { hen: 6, sheep: 3, cow: 2 }, have: SHOP_KEYS, fox: 0, light: (['morning', 'noon', 'evening'] as const)[Math.floor(Math.random() * 3)] }, 'free', 'easy', up))
+    const up = { well: 0, soil: 3, store: 3, truck: 0, bakery: 0, weaver: 0, dairy: 0, kitchen: 0, dog: 1 }
+    this.setGame(new FarmGame({ ...FREE, start: { hen: 6, sheep: 3, cow: 2, pig: 1 }, have: SHOP_KEYS, fox: 0, orders: 0, rain: 0, wanted: false, light: (['morning', 'noon', 'evening'] as const)[Math.floor(Math.random() * 3)] }, 'free', 'easy', up))
     this.demo = true
     this.paused = false
     this.controls.enabled = false
@@ -226,6 +234,10 @@ export class FarmScene {
       this.badges[s].key = ''
     }
     this.world.setLight(g.level.light)
+    this.shower.fade.value = 0
+    this.shower.mesh.visible = false
+    this.sound?.loop('rain', 0)
+    this.storeBadge.key = ''
     this.updateCrates()
   }
 
@@ -240,6 +252,18 @@ export class FarmScene {
   buy(k: Kind) {
     this.game.buy(k)
     this.flush()
+  }
+  serve(id: number) {
+    this.game.serve(id)
+    this.flush()
+  }
+  addShelf() {
+    this.game.addShelf()
+    this.flush()
+  }
+  /** How far the truck is on its trip, 0..1; below 0 when it is home. */
+  get tripNow() {
+    return this.game.trip < 0 ? -1 : this.game.trip / this.game.tripTime
   }
   sell(load: Partial<Record<Good, number>>) {
     this.game.sell(load)
@@ -398,19 +422,106 @@ export class FarmScene {
     for (const s of SHOP_KEYS) {
       const { x, z, ry } = LAYOUT[s]
       this.shopHit[s] = s === 'bakery' ? box(5.6, 4.4, 4, place(x, 0, z, ry).multiply(place(0.9, 0, 0.2))) : box(5.2, 3, 4, place(x, 0, z, ry).multiply(place(0.5, 0, 0.5)))
-      const cv = document.createElement('canvas')
-      cv.width = cv.height = 192
-      const map = new THREE.CanvasTexture(cv)
-      map.colorSpace = THREE.SRGBColorSpace
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, toneMapped: false, fog: false }))
-      sprite.renderOrder = 9
-      sprite.position.copy(this.world.shops[s].badge)
-      sprite.visible = false
-      this.scene.add(sprite)
-      this.badges[s] = { sprite, cv, key: '' }
+      this.badges[s] = this.makeBadge(this.world.shops[s].badge)
     }
+    this.storeBadge = this.makeBadge(new THREE.Vector3(LAYOUT.store.x, 3.9, LAYOUT.store.z))
     this.truckHit = box(4.4, 2, 2.2, place(0, 0, 0))
     this.storeHit = box(3.8, 2.6, 3, place(LAYOUT.store.x, 0, LAYOUT.store.z, LAYOUT.store.ry))
+  }
+
+  private makeBadge(at: THREE.Vector3) {
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 192
+    const map = new THREE.CanvasTexture(cv)
+    map.colorSpace = THREE.SRGBColorSpace
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, toneMapped: false, fog: false }))
+    sprite.renderOrder = 9
+    sprite.position.copy(at)
+    sprite.visible = false
+    this.scene.add(sprite)
+    return { sprite, cv, key: '' }
+  }
+  /** Sign above the store: how full it is, and whether an order can be filled. */
+  private updateStoreBadge() {
+    const g = this.game
+    const b = this.storeBadge
+    const ready = g.orders.filter((o) => g.canServe(o)).length
+    b.sprite.visible = !this.demo && !g.over
+    if (!b.sprite.visible) return
+    b.sprite.position.y = 3.9 + (ready ? Math.abs(Math.sin(this.clock * 3.2)) * 0.22 : 0)
+    b.sprite.scale.setScalar(Math.max(1.35, this.camera.position.distanceTo(b.sprite.position) * 0.062))
+    const key = `${g.used}|${g.capacity}|${g.orders.length}|${ready}`
+    if (key === b.key) return
+    b.key = key
+    const c = b.cv.getContext('2d')!
+    const full = g.used / g.capacity
+    c.clearRect(0, 0, 192, 192)
+    c.beginPath()
+    c.arc(96, 100, 76, 0, Math.PI * 2)
+    c.fillStyle = ready ? '#3f7a24' : full > 0.9 ? '#a93418' : 'rgba(30,26,18,.9)'
+    c.fill()
+    c.lineWidth = 11
+    c.strokeStyle = 'rgba(255,255,255,.35)'
+    c.stroke()
+    c.beginPath()
+    c.arc(96, 100, 76, -Math.PI / 2, -Math.PI / 2 + Math.min(1, full) * Math.PI * 2)
+    c.strokeStyle = '#ffd04a'
+    c.stroke()
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.fillStyle = '#fff'
+    c.font = '800 54px system-ui, sans-serif'
+    c.fillText('📦', 96, 80)
+    c.font = '800 36px system-ui, sans-serif'
+    c.fillText(`${g.used}/${g.capacity}`, 96, 134)
+    if (g.orders.length) {
+      c.beginPath()
+      c.arc(154, 38, 34, 0, Math.PI * 2)
+      c.fillStyle = '#e2b13c'
+      c.fill()
+      c.fillStyle = '#2b1d04'
+      c.font = '800 44px system-ui, sans-serif'
+      c.fillText(String(g.orders.length), 154, 41)
+    }
+    b.sprite.material.map!.needsUpdate = true
+  }
+
+  /** Falling streaks over the farm, moved on the graphics card. */
+  private makeRain() {
+    const n = { high: 2600, medium: 1600, low: 800 }[this.quality]
+    const pos = new Float32Array(n * 6)
+    const end = new Float32Array(n * 2)
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = [rnd(-24, 24), rnd(0, 20), rnd(-20, 16)]
+      pos.set([x, y, z, x, y, z], i * 6)
+      end[i * 2 + 1] = 1
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    g.setAttribute('end', new THREE.BufferAttribute(end, 1))
+    const time = { value: 0 }
+    const fade = { value: 0 }
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { time, fade },
+      vertexShader: 'attribute float end; uniform float time; varying float a; void main() { vec3 p = position; p.y = mod(p.y - time * 17.0, 20.0) + end * 0.75; p.x += p.y * 0.09; a = 1.0 - end; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+      fragmentShader: 'uniform float fade; varying float a; void main() { gl_FragColor = vec4(0.82, 0.89, 0.95, fade * (0.12 + 0.4 * a)); }',
+    })
+    const mesh = new THREE.LineSegments(g, m)
+    mesh.frustumCulled = false
+    mesh.visible = false
+    this.scene.add(mesh)
+    this.shower = { mesh, time, fade }
+  }
+  private updateRain(dt: number) {
+    const s = this.shower
+    const to = this.game.rain > 0 ? 1 : 0
+    const was = s.fade.value
+    s.time.value += dt
+    s.fade.value = Math.abs(to - was) < 0.01 ? to : THREE.MathUtils.damp(was, to, 1.6, dt)
+    s.mesh.visible = s.fade.value > 0.01
+    if (was === s.fade.value) return
+    this.world.setLight(this.game.level.light, 'cloudy', s.fade.value)
+    if (!this.demo) this.sound?.loop('rain', this.paused ? 0 : s.fade.value * 0.55)
   }
 
   /** Round sign above a workshop: price of the plot, what it can work with, or how far it is. */
@@ -539,7 +650,7 @@ export class FarmScene {
       const size = SIZE[a.kind] * rnd(0.94, 1.05)
       const walker = new Walker(this.assets.models[a.kind], a.kind, size, this.world.weather)
       this.scene.add(walker.root)
-      v = { root: walker.root, walker, size, bubble, tall: a.kind === 'cow' ? 2.1 : 1.6 }
+      v = { root: walker.root, walker, size, bubble, tall: a.kind === 'cow' ? 2.1 : a.kind === 'pig' ? 1.35 : 1.6 }
     }
     this.animals.set(a.id, v)
     return v
@@ -634,7 +745,7 @@ export class FarmScene {
     } else {
       let p = this.goodGeo.get(good)
       if (!p) {
-        p = parts(this.assets.models.factories, good, true).map(([geo, m]) => [geo, weather(m, this.world.weather)])
+        p = good === 'truffle' || good === 'pie' ? this.homemade(good) : parts(this.assets.models.factories, good, true).map(([geo, m]) => [geo, weather(m, this.world.weather)])
         this.goodGeo.set(good, p)
       }
       for (const [geo, m] of p) g.add(new THREE.Mesh(geo, m))
@@ -642,6 +753,58 @@ export class FarmScene {
     }
     for (const c of g.children) c.castShadow = c.receiveShadow = true
     return g
+  }
+  /** Goods without a model of their own are shaped here. */
+  private homemade(good: 'truffle' | 'pie'): [THREE.BufferGeometry, THREE.Material][] {
+    const std = (color: string, roughness: number) => weather(new THREE.MeshStandardMaterial({ color, roughness }), this.world.weather)
+    if (good === 'truffle') {
+      // A few knobbly dark lumps.
+      const lump = (r: number, x: number, z: number) => {
+        const g = new THREE.SphereGeometry(r, 26, 20)
+        const p = g.attributes.position
+        const v = new THREE.Vector3()
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).divideScalar(r)
+          const k = 1 + 0.09 * Math.sin(v.x * 5 + x * 9) * Math.cos(v.z * 6) + 0.07 * Math.sin(v.x * 17 + v.y * 7) * Math.sin(v.z * 16 + v.y * 13)
+          p.setXYZ(i, v.x * r * k + x, v.y * r * k * 0.82 + r * 0.78, v.z * r * k + z)
+        }
+        g.computeVertexNormals()
+        return g
+      }
+      // One is cut in half to show the pale marbled inside.
+      const cv = document.createElement('canvas')
+      cv.width = cv.height = 128
+      const c = cv.getContext('2d')!
+      c.fillStyle = '#d9bd92'
+      c.fillRect(0, 0, 128, 128)
+      c.strokeStyle = '#7a5636'
+      for (let i = 0; i < 26; i++) {
+        c.lineWidth = 1.5 + (i % 4)
+        c.beginPath()
+        c.moveTo((i * 37) % 128, (i * 53) % 128)
+        c.bezierCurveTo((i * 71) % 128, (i * 29) % 128, (i * 19) % 128, (i * 83) % 128, (i * 97) % 128, (i * 61) % 128)
+        c.stroke()
+      }
+      const map = new THREE.CanvasTexture(cv)
+      map.colorSpace = THREE.SRGBColorSpace
+      const inside = weather(new THREE.MeshStandardMaterial({ map, roughness: 0.8 }), this.world.weather)
+      const m = std('#2a211d', 0.85)
+      const cut = (g: THREE.BufferGeometry) => g.rotateX(0.95).rotateY(0.3).translate(0.17, 0.13, 0.2)
+      return [
+        [lump(0.17, -0.06, -0.04), m], [lump(0.11, -0.2, 0.16), m],
+        [cut(new THREE.SphereGeometry(0.16, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), m],
+        [cut(new THREE.CircleGeometry(0.16, 28).rotateX(-Math.PI / 2)), inside],
+      ]
+    }
+    const crust = std('#c98a45', 0.7)
+    const strip = (x: number, turn: number) => new THREE.TorusGeometry(Math.sqrt(0.3 * 0.3 - x * x), 0.022, 6, 20, Math.PI).scale(1, 0.34, 1.6).translate(0, 0.15, x).rotateY(turn)
+    const rows = [-0.17, 0, 0.17].flatMap((x) => [strip(x, 0.4), strip(x, 0.4 + Math.PI / 2)])
+    return [
+      [new THREE.CylinderGeometry(0.33, 0.26, 0.15, 32).translate(0, 0.075, 0), std('#b9793a', 0.75)],
+      [new THREE.TorusGeometry(0.315, 0.04, 8, 36).rotateX(Math.PI / 2).translate(0, 0.155, 0), crust],
+      [new THREE.SphereGeometry(0.29, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.26, 1).translate(0, 0.15, 0), std('#5b3317', 0.45)],
+      ...rows.map((g) => [g, crust] as [THREE.BufferGeometry, THREE.Material]),
+    ]
   }
   private itemView(it: Item) {
     const mesh = new THREE.Group()
@@ -702,7 +865,7 @@ export class FarmScene {
   private voice(k: Kind, x: number, vol = 0.5) {
     if (this.demo) return
     if (k === 'hen') this.sound?.play((['cluck1', 'cluck2', 'cluck3'] as const)[Math.floor(Math.random() * 3)], vol * 0.7, this.pan(x), 1, 0.4)
-    else this.sound?.play(k === 'cow' ? 'moo' : 'baa', vol, this.pan(x), k === 'cow' ? 0.82 : 1, 1.2)
+    else this.sound?.play(k === 'cow' ? 'moo' : k === 'pig' ? 'pig' : 'baa', vol, this.pan(x), k === 'cow' ? 0.82 : 1, 1.2)
   }
   private show(e: FarmEvent) {
     const s = this.demo ? null : this.sound
@@ -799,6 +962,30 @@ export class FarmScene {
         this.foxes.delete(e.fox.id)
         break
       }
+      case 'order':
+        this.onToast(`📜 ${e.order.who} would like ${e.order.wants.map(([g, n]) => `${n} ${GOODS[g].icon}`).join(' and ')}. Tap the store.`)
+        s?.play('bell', 0.4, 0.5)
+        break
+      case 'orderdone':
+        this.floatText(`+${e.order.pay} 🪙`, STORE_DOOR)
+        this.coinBurst(STORE_DOOR, 10)
+        this.updateCrates()
+        s?.play('coins', 0.7, 0.5)
+        break
+      case 'ordergone':
+        this.onToast(`${e.order.who} could not wait any longer.`)
+        break
+      case 'rain':
+        if (e.on) this.onToast('🌧️ Rain! The whole lawn grows by itself.')
+        break
+      case 'wanted':
+        if (this.game.time > 1) this.onToast(`📈 The market now pays half as much again for ${GOODS[e.good].many} ${GOODS[e.good].icon}`)
+        break
+      case 'shelf':
+        this.floatText('+15 📦', STORE_DOOR, '#ffffff')
+        this.updateCrates()
+        s?.play('hammer', 0.7, 0.5)
+        break
       case 'bark':
         s?.play('bark', 0.7, this.pan(this.game.dog?.x ?? 0))
         break
@@ -943,11 +1130,20 @@ export class FarmScene {
     if (best) return best
     const p = new THREE.Vector3()
     const ground = this.ray.ray.intersectPlane(this.ground, p) ? p.distanceTo(this.ray.ray.origin) : Infinity
-    for (const s of SHOP_KEYS) {
-      if (this.badges[s].sprite.visible && this.ray.intersectObject(this.badges[s].sprite, false).length) return { kind: 'shop', shop: s }
-      if (hit(this.shopHit[s]) < ground && (this.game.shops[s].built || this.world.shops[s].plot.visible)) return { kind: 'shop', shop: s }
+    // Signs first, since they hang in front of other buildings; then the nearest thing hit.
+    const sign = (b: { sprite: THREE.Sprite }) => b.sprite.visible && this.ray.intersectObject(b.sprite, false).length > 0
+    if (sign(this.storeBadge)) return { kind: 'store' }
+    for (const s of SHOP_KEYS) if (sign(this.badges[s])) return { kind: 'shop', shop: s }
+    let near = ground
+    let what: Target = null
+    const nearer = (box: THREE.Object3D, t: Target) => {
+      const d = hit(box)
+      if (d < near) { near = d; what = t }
     }
-    if (hit(this.truckHit) < ground || hit(this.storeHit) < ground) return { kind: 'truck' }
+    for (const s of SHOP_KEYS) if (this.game.shops[s].built || this.world.shops[s].plot.visible) nearer(this.shopHit[s], { kind: 'shop', shop: s })
+    nearer(this.truckHit, { kind: 'truck' })
+    nearer(this.storeHit, { kind: 'store' })
+    if (what) return what
     const c = Math.floor(p.x - FX0)
     const r2 = Math.floor(p.z - FZ0)
     if (ground < Infinity && c >= 0 && r2 >= 0 && c < FW && r2 < FH) return { kind: 'cell', i: r2 * FW + c }
@@ -983,6 +1179,7 @@ export class FarmScene {
       if (g.shops[t.shop].built) g.work(t.shop)
       else g.build(t.shop)
     } else if (t?.kind === 'truck') this.onMarket()
+    else if (t?.kind === 'store') this.onStore()
     else if (t?.kind === 'cell') {
       if (g.thirst(t.i) < 0.6) this.onToast('There is plenty of grass here already 🌱')
       else g.pour(t.i)
@@ -1023,7 +1220,10 @@ export class FarmScene {
     const g = this.game
     return {
       coins: g.coins, earned: g.earned, water: g.water, maxWater: g.maxWater, store: { ...g.store }, used: g.used, capacity: g.capacity, truckSize: g.truckSize, trip: g.trip < 0 ? -1 : g.trip / g.tripTime,
-      counts: { hen: g.count('hen'), sheep: g.count('sheep'), cow: g.count('cow') }, hungry: g.animals.filter((a) => a.hungry > 0).length,
+      counts: Object.fromEntries(KINDS.map((k) => [k, g.count(k)])) as Record<Kind, number>,
+      goods: g.goods, made: { ...g.made }, price: Object.fromEntries(GOOD_KEYS.map((k) => [k, g.price(k)])) as Record<Good, number>, wanted: g.wanted, wantedLeft: g.wantedLeft,
+      orders: g.orders.map((o) => ({ ...o })), served: g.served, chased: g.chased, shelves: g.shelves, shelfPrice: g.shelfPrice, load: { ...g.load }, value: g.value, rain: g.rain > 0,
+      shops: Object.fromEntries(SHOP_KEYS.map((k) => [k, g.shops[k].built ? (g.shops[k].running >= 0 ? 'busy' : 'idle') : g.level.build?.includes(k) ? 'plot' : 'none'])) as FarmState['shops'], hungry: g.animals.filter((a) => a.hungry > 0).length,
       progress: g.level.goals.map((_, i) => g.progress(i)), time: g.time, limit: g.limit, stars: g.stars, over: g.over, lost: g.lost, foxes: g.foxes.filter((f) => f.state === 'hunt' || f.hen).length,
     }
   }
@@ -1112,7 +1312,7 @@ export class FarmScene {
       for (const p of v.spin) p.o.rotation[p.axis] += p.speed * this.spin[s] * dt
       if (on && smoke) this.puff(v.chimney.clone(), s === 'dairy' ? '#f2f2ee' : '#b9b3aa', { size: 0.22, grow: s === 'dairy' ? 1 : 1.9, life: s === 'dairy' ? 2 : 4, alpha: 0.5, v: new THREE.Vector3(0.3, 0.8, -0.05) })
       this.updateBadge(s)
-      if (this.frame % 20 === 0) this.sound?.loop(s === 'bakery' ? 'mill' : s, on && !this.demo && !this.paused ? 0.22 : 0)
+      if (this.frame % 20 === 0) if (s !== 'kitchen') this.sound?.loop(s === 'bakery' ? 'mill' : s, on && !this.demo && !this.paused ? 0.22 : 0)
     }
   }
   private updateCrates() {
@@ -1152,6 +1352,8 @@ export class FarmScene {
       this.updateTruck(dt)
       this.updateTractor(real)
       this.updateShops(dt)
+      this.updateStoreBadge()
+      this.updateRain(dt)
       this.world.update((now / 1000) % 5000)
       this.wild.update(real, this.clock)
       this.rooster.mixer.update(real)

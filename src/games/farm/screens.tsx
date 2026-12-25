@@ -1,7 +1,7 @@
 // The screens drawn over the farm: level map, upgrades, settings, market, and the end of a day.
 import { useState, type ReactNode } from 'react'
 import { formatTime } from '../../platform/sdk'
-import { ANIMALS, DIFFICULTY, GOODS, GOOD_KEYS, LEVELS, SEASONS, UPGRADES, UPGRADE_KEYS, type Difficulty, type Goal, type Good, type Mode, type UpgradeKey } from './data'
+import { ANIMALS, BADGES, DIFFICULTY, GOODS, GOOD_KEYS, KINDS, LEVELS, SEASONS, SHELF, SHOPS, SHOP_KEYS, UPGRADES, UPGRADE_KEYS, type Difficulty, type Goal, type Good, type Mode, type UpgradeKey } from './data'
 import { isOpen, nextLevel, totalStars, type FarmPrefs, type FarmSave } from './prefs'
 import type { FarmState } from './scene'
 
@@ -30,8 +30,8 @@ export function Stars({ n, big }: { n: number; big?: boolean }) {
   )
 }
 
-export const goalIcon = (g: Goal) => (g.kind === 'coins' ? '🪙' : g.kind === 'good' ? GOODS[g.good].icon : ANIMALS[g.animal].icon)
-const goalText = (g: Goal) => (g.kind === 'coins' ? `Have ${g.n} coins` : g.kind === 'good' ? `Collect ${g.n} ${GOODS[g.good].many}` : `Own ${g.n} ${ANIMALS[g.animal].many}`)
+export const goalIcon = (g: Goal) => (g.kind === 'coins' ? '🪙' : g.kind === 'good' ? GOODS[g.good].icon : g.kind === 'orders' ? '📜' : ANIMALS[g.animal].icon)
+const goalText = (g: Goal) => (g.kind === 'coins' ? `Have ${g.n} coins` : g.kind === 'good' ? `Collect ${g.n} ${GOODS[g.good].many}` : g.kind === 'orders' ? `Fill ${g.n} orders` : `Own ${g.n} ${ANIMALS[g.animal].many}`)
 
 function Chips<T extends string | number>({ items, value, onPick, label }: { items: [T, string][]; value: T; onPick: (v: T) => void; label: string }) {
   return (
@@ -41,11 +41,11 @@ function Chips<T extends string | number>({ items, value, onPick, label }: { ite
   )
 }
 
-export function MapScreen({ save, onLevel, onMode, onUpgrades, onSettings, onLeave }: {
-  save: FarmSave; onLevel: (i: number) => void; onMode: (m: Mode) => void; onUpgrades: () => void; onSettings: () => void; onLeave: () => void
+export function MapScreen({ save, onLevel, onMode, onUpgrades, onBadges, onSettings, onLeave }: {
+  save: FarmSave; onLevel: (i: number) => void; onMode: (m: Mode) => void; onUpgrades: () => void; onBadges: () => void; onSettings: () => void; onLeave: () => void
 }) {
   const next = nextLevel(save)
-  const [season, setSeason] = useState(Math.min(2, Math.floor(next / 8)))
+  const [season, setSeason] = useState(Math.min(SEASONS.length - 1, Math.floor(next / 8)))
   const from = SEASONS[season].from
   const cheap = UPGRADE_KEYS.some((k) => save.up[k] < 3 && UPGRADES[k].costs[save.up[k]] <= save.points)
   return (
@@ -58,7 +58,12 @@ export function MapScreen({ save, onLevel, onMode, onUpgrades, onSettings, onLea
         <button className="farm-icon" onClick={onSettings} aria-label="Settings" title="Settings">⚙</button>
       </div>
       <div className="farm-board">
-        <Chips label="Season" items={SEASONS.map((s, i) => [i, `${s.icon} ${s.name}`])} value={season} onPick={setSeason} />
+        <div className="farm-seasons" role="group" aria-label="Season">
+          {SEASONS.map((s, i) => {
+            const stars = LEVELS.slice(s.from, s.from + 8).reduce((a, _, k) => a + (save.best[s.from + k]?.stars ?? 0), 0)
+            return <button key={s.name} aria-pressed={season === i} className={`farm-chip ${season === i ? 'on' : ''}`} onClick={() => setSeason(i)}>{isOpen(save, s.from) ? s.icon : '🔒'} {s.name}<small>★ {stars} / 24</small></button>
+          })}
+        </div>
         <div className="farm-levels">
           {LEVELS.slice(from, from + 8).map((l, k) => {
             const i = from + k
@@ -76,6 +81,7 @@ export function MapScreen({ save, onLevel, onMode, onUpgrades, onSettings, onLea
       </div>
       <div className="farm-map-bottom">
         <button className="farm-btn" onClick={onUpgrades}>🔧 <span>Upgrades<small>{cheap ? 'You can afford one!' : 'Bought with points'}</small></span></button>
+        <button className="farm-btn plain" onClick={onBadges}>🏆 <span>Badges<small>{save.badges.length} of {BADGES.length}</small></span></button>
         <button className="farm-btn sell" onClick={() => onMode('rush')}>⏱ <span>Market rush<small>{save.rush ? `Best 🪙 ${save.rush}` : 'Earn all you can in 5 minutes'}</small></span></button>
         <button className="farm-btn plain" onClick={() => onMode('free')}>🌻 <span>Free farm<small>No goals, no clock</small></span></button>
       </div>
@@ -151,7 +157,7 @@ export function SettingsScreen({ prefs, set, inLevel, muted, onReset, onClose }:
 export function bestLoad(st: FarmState): Record<Good, number> {
   const load = Object.fromEntries(GOOD_KEYS.map((g) => [g, 0])) as Record<Good, number>
   let room = st.truckSize
-  for (const g of [...GOOD_KEYS].sort((a, b) => GOODS[b].price - GOODS[a].price)) {
+  for (const g of [...GOOD_KEYS].sort((a, b) => st.price[b] - st.price[a])) {
     load[g] = Math.min(room, st.store[g])
     room -= load[g]
   }
@@ -161,7 +167,7 @@ export function bestLoad(st: FarmState): Record<Good, number> {
 export function MarketScreen({ st, onSell, onClose }: { st: FarmState; onSell: (l: Record<Good, number>) => void; onClose: () => void }) {
   const [load, setLoad] = useState(() => bestLoad(st))
   const used = GOOD_KEYS.reduce((a, g) => a + load[g], 0)
-  const value = GOOD_KEYS.reduce((a, g) => a + load[g] * GOODS[g].price, 0)
+  const value = GOOD_KEYS.reduce((a, g) => a + load[g] * st.price[g], 0)
   const away = st.trip >= 0
   const rows = GOOD_KEYS.filter((g) => st.store[g] > 0)
   const put = (g: Good, n: number) => setLoad((l) => ({ ...l, [g]: Math.max(0, Math.min(n, st.store[g], st.truckSize - used + l[g])) }))
@@ -173,7 +179,7 @@ export function MarketScreen({ st, onSell, onClose }: { st: FarmState; onSell: (
         {rows.map((g) => (
           <div key={g} className="farm-row">
             <span className="text-2xl">{GOODS[g].icon}</span>
-            <span className="grow text-left"><b className="capitalize">{GOODS[g].many}</b><small>🪙 {GOODS[g].price} each · {st.store[g]} in store</small></span>
+            <span className="grow text-left"><b className="capitalize">{GOODS[g].many}</b><small>🪙 {st.price[g]} each{st.wanted === g && <b className="farm-up"> wanted!</b>} · {st.store[g]} in store</small></span>
             <button className="farm-icon" onClick={() => put(g, load[g] - 1)} disabled={!load[g]} aria-label={`Fewer ${GOODS[g].many}`}>−</button>
             <b className="farm-count">{load[g]}</b>
             <button className="farm-icon" onClick={() => put(g, load[g] + 1)} disabled={load[g] >= st.store[g] || used >= st.truckSize} aria-label={`More ${GOODS[g].many}`}>+</button>
@@ -186,7 +192,7 @@ export function MarketScreen({ st, onSell, onClose }: { st: FarmState; onSell: (
   )
 }
 
-export interface Result { won: boolean; mode: Mode; level: number; stars: number; time: number; points: number; earned: number; record: boolean }
+export interface Result { won: boolean; mode: Mode; level: number; stars: number; time: number; points: number; earned: number; record: boolean; badges: typeof BADGES }
 export function EndScreen({ r, onNext, onAgain, onMap, onUpgrades }: { r: Result; onNext: (() => void) | null; onAgain: () => void; onMap: () => void; onUpgrades: () => void }) {
   const rush = r.mode === 'rush'
   return (
@@ -197,6 +203,7 @@ export function EndScreen({ r, onNext, onAgain, onMap, onUpgrades }: { r: Result
           : r.won ? <>{LEVELS[r.level].name} done in {formatTime(r.time * 1000)}.{r.record && r.stars < 3 && ' Faster means more stars.'}</>
             : 'You ran out of time. Water early, buy animals soon, and keep the truck moving. Easy has no time limit.'}
       </p>
+      {r.badges.map((b) => <p key={b.key} className="farm-hint">{b.icon} New badge: <b>{b.name}</b>. {b.text}. 🏅 +{b.points}</p>)}
       {r.points > 0 && <p className="farm-points">🏅 +{r.points} points</p>}
       {onNext && <button className="farm-btn center" autoFocus onClick={onNext}>Next level</button>}
       <div className="farm-two">
@@ -208,3 +215,76 @@ export function EndScreen({ r, onNext, onAgain, onMap, onUpgrades }: { r: Result
   )
 }
 
+
+/** Everything about the store: what is on the shelves, what it is worth and good for, orders, and more shelves. */
+export function StoreScreen({ st, onServe, onShelf, onMarket, onClose }: { st: FarmState; onServe: (id: number) => void; onShelf: () => void; onMarket: () => void; onClose: () => void }) {
+  const full = st.used / st.capacity
+  const worth = GOOD_KEYS.reduce((a, g) => a + st.store[g] * st.price[g], 0)
+  const use = (g: Good) => {
+    const shop = SHOP_KEYS.find((s) => SHOPS[s].from === g && st.shops[s] !== 'none')
+    if (shop) return `${SHOPS[shop].name} makes ${GOODS[SHOPS[shop].to].many} ${GOODS[SHOPS[shop].to].icon}${st.shops[shop] === 'plot' ? ' (not built yet)' : ''}`
+    const from = SHOP_KEYS.find((s) => SHOPS[s].to === g)
+    const kind = KINDS.find((k) => ANIMALS[k].gives === g)
+    return from ? `Made in the ${SHOPS[from].name.toLowerCase()}` : kind ? `From your ${ANIMALS[kind].many}` : ''
+  }
+  return (
+    <Panel title="Farm store" onClose={onClose} wide>
+      <div className="farm-store-top">
+        <div className="farm-meter"><span>Shelves <b>{st.used} / {st.capacity}</b></span><span className={`farm-bar ${full > 0.9 ? 'hot' : ''}`}><i style={{ width: `${Math.min(100, full * 100)}%` }} /></span></div>
+        <div className="farm-meter"><span>Worth at market</span><b>🪙 {worth}</b></div>
+        <button className="farm-btn small" disabled={st.coins < st.shelfPrice} onClick={onShelf}>+{SHELF} shelves · 🪙 {st.shelfPrice}</button>
+      </div>
+      {st.orders.length > 0 && (
+        <div className="farm-orders">
+          {st.orders.map((o) => {
+            const ok = o.wants.every(([g, n]) => st.store[g] >= n)
+            return (
+              <div key={o.id} className="farm-order">
+                <b>{o.who}</b>
+                <span className="farm-wants">{o.wants.map(([g, n]) => <span key={g} className={st.store[g] >= n ? 'ok' : ''}>{GOODS[g].icon} {Math.min(n, st.store[g])}/{n}</span>)}</span>
+                <span className="farm-bar"><i style={{ width: `${Math.max(0, o.left / o.time) * 100}%` }} /></span>
+                <button className="farm-btn small" disabled={!ok} onClick={() => onServe(o.id)}>{ok ? 'Hand over' : 'Not yet'} · 🪙 {o.pay}</button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <div className="farm-goods">
+        {st.goods.map((g) => (
+          <div key={g} className={`farm-good ${st.store[g] ? '' : 'none'}`}>
+            <span className="farm-good-icon">{GOODS[g].icon}<em>{st.store[g]}</em></span>
+            <div>
+              <b className="capitalize">{GOODS[g].many}</b> <span className="farm-price">🪙 {st.price[g]}{st.wanted === g && <b className="farm-up"> ▲ wanted</b>}</span>
+              <p>{use(g)}</p>
+              <p>{st.made[g]} collected today</p>
+            </div>
+          </div>
+        ))}
+      </div>
+      <button className="farm-btn sell center" onClick={onMarket}>🚚 {st.trip >= 0 ? 'The truck is on its way' : 'Load the truck'}</button>
+    </Panel>
+  )
+}
+
+export function BadgeScreen({ save, onClose }: { save: FarmSave; onClose: () => void }) {
+  return (
+    <Panel title="Badges" onClose={onClose} wide>
+      <div className="farm-goods">
+        {BADGES.map((b) => {
+          const have = save.badges.includes(b.key)
+          const n = Math.min(b.n, save.stats[b.stat])
+          return (
+            <div key={b.key} className={`farm-good ${have ? 'won' : ''}`}>
+              <span className="farm-good-icon">{b.icon}</span>
+              <div>
+                <b>{b.name}</b> <span className="farm-price">🏅 {b.points}</span>
+                <p>{b.text}</p>
+                {have ? <p className="farm-up">Earned</p> : <><span className="farm-bar"><i style={{ width: `${(n / b.n) * 100}%` }} /></span><p>{n.toLocaleString()} of {b.n.toLocaleString()}</p></>}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </Panel>
+  )
+}

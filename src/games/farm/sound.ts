@@ -1,6 +1,6 @@
 // Farm sounds: recorded animals, water, engines and birds, played through one mixer with separate volumes.
 const base = `${import.meta.env.BASE_URL}farm/snd/`
-const NAMES = ['cluck1', 'cluck2', 'cluck3', 'crow', 'pop', 'yelp', 'moo', 'baa', 'pig', 'whinny', 'growl', 'bark', 'splash1', 'splash2', 'coin', 'coins', 'start', 'drive', 'horn', 'door', 'raven', 'hammer', 'mill', 'dairy', 'weaver', 'tractor', 'ambience', 'music'] as const
+const NAMES = ['cluck1', 'cluck2', 'cluck3', 'crow', 'pop', 'yelp', 'moo', 'baa', 'pig', 'whinny', 'growl', 'bark', 'splash1', 'splash2', 'coin', 'coins', 'start', 'drive', 'horn', 'door', 'raven', 'bell', 'rain', 'hammer', 'mill', 'dairy', 'weaver', 'tractor', 'ambience', 'music'] as const
 export type SoundName = (typeof NAMES)[number]
 export interface Volumes { effects: number; ambience: number; music: number }
 

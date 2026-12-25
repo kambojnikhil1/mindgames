@@ -38,6 +38,10 @@ for i in range(12): a=c[i%5]; o=int((i*.055+rng.uniform(0,.03))*SR); k=min(len(a
 save('coins',m,.75)
 save('hammer',trim(load('workshop/workshop/workshop - wood hammering.wav',0,1.6)),.7)
 save('mill',loop(low(load('sfx_loops/machine_08.ogg'),1400)),.6); save('dairy',loop(low(load('sfx_loops/pump_01.ogg'),1800),.2),.6); save('weaver',loop(low(load('sfx_loops/machine_06.ogg'),2200),.25),.6); save('tractor',loop(low(load('car_sound_effects_pack/Car_Engine_Loop.ogg'),900),.4),.6)
+save('bell',trim(load('bell.mp3')),.6)
+r=np.random.default_rng(5); N=6*SR; a=high(low(r.normal(0,1,N),5200),700)*.5 # rain: a soft hiss with single drops
+for i in range(900): o=int(r.uniform(0,N-900)); k=r.integers(150,700); a[o:o+k]+=np.sin(np.arange(k)/SR*2*np.pi*r.uniform(1400,4200))*np.exp(-np.arange(k)/(k*.22))*r.uniform(.3,2.2)
+save('rain',loop(a,1),.6)
 w=load('birds-isaiah658_0.ogg'); m=load('amb_morning_0.ogg',5,len(w)/SR); m=np.resize(m,len(w)); save('ambience',loop(high(w,500)/np.abs(w).max()+high(m,150)/np.abs(m).max()*.5,2),.7,'64k')
 save('music',load('gone_fishin_by_memoraphile_CC0_0.mp3'),.8,'64k')
 for f in sorted(os.listdir(D)): print(f,os.path.getsize(D+f)//1024,'KB',end='; ')

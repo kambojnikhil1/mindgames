@@ -1,6 +1,6 @@
 // The rules of "Mind your Farm", without any graphics: animals, grass, goods, workshops, truck, foxes, goals.
 // The scene draws this state and plays the `events`; tests can run it on its own.
-import { ANIMALS, DIFFICULTY, GOODS, GOOD_KEYS, NO_UPGRADES, SHOPS, SHOP_KEYS, type Difficulty, type Good, type Kind, type Level, type Mode, type Shop, type Upgrades } from './data'
+import { ANIMALS, DIFFICULTY, GOODS, GOOD_KEYS, KINDS, NO_UPGRADES, SHELF, shelfCost, SHOPS, SHOP_KEYS, VILLAGERS, type Difficulty, type Good, type Kind, type Level, type Mode, type Shop, type Upgrades } from './data'
 import { FH, FW, FX0, FZ0, LAYOUT } from './layout'
 
 export interface Cell { x: number; z: number; amount: number; target: number; wet: number }
@@ -14,6 +14,9 @@ export interface Work { built: boolean; running: number; time: number; count: nu
 export interface Fox { id: number; x: number; z: number; yaw: number; speed: number; taps: number; state: 'hunt' | 'flee'; hen: boolean; stun: number; tx: number; tz: number }
 export interface Dog { x: number; z: number; yaw: number; speed: number; item: number }
 
+/** A villager's order: goods from the store for a good price, while it lasts. */
+export interface Order { id: number; who: string; wants: [Good, number][]; pay: number; left: number; time: number }
+
 export type FarmEvent =
   | { type: 'water'; cell: Cell }
   | { type: 'item'; item: Item }
@@ -26,6 +29,10 @@ export type FarmEvent =
   | { type: 'depart' }
   | { type: 'paid'; coins: number }
   | { type: 'fox' | 'foxhit' | 'foxaway' | 'foxgrab' | 'foxdrop' | 'foxgone'; fox: Fox }
+  | { type: 'order' | 'orderdone' | 'ordergone'; order: Order }
+  | { type: 'rain'; on: boolean }
+  | { type: 'wanted'; good: Good }
+  | { type: 'shelf' }
   | { type: 'bark' }
   | { type: 'end'; won: boolean }
   | { type: 'say'; text: string }
@@ -54,6 +61,16 @@ export class FarmGame {
   /** Seconds into the truck's trip; below 0 = at home. */
   trip = -1
   load = Object.fromEntries(GOOD_KEYS.map((g) => [g, 0])) as Record<Good, number>
+  /** What the load on the truck brings in. */
+  value = 0
+  orders: Order[] = []
+  served = 0
+  chased = 0
+  /** Seconds of rain left. */
+  rain = 0
+  wanted: Good | null = null
+  wantedLeft = 0
+  shelves = 0
   foxes: Fox[] = []
   dog: Dog | null = null
   lost = 0
@@ -62,6 +79,8 @@ export class FarmGame {
   private id = 1
   private refill = 0
   private foxIn: number
+  private orderIn: number
+  private rainIn: number
   private random: () => number
 
   constructor(level: Level, mode: Mode, difficulty: Difficulty, up: Upgrades = NO_UPGRADES, random: () => number = Math.random) {
@@ -80,12 +99,24 @@ export class FarmGame {
     for (const k of Object.keys(level.start) as Kind[]) for (let i = 0; i < level.start[k]!; i++) this.add(k, false)
     if (up.dog) this.dog = { x: 3, z: FZ0 - 0.9, yaw: 0, speed: 0, item: 0 }
     this.foxIn = this.nextFox() * 0.8
+    this.orderIn = level.orders ? 6 : Infinity
+    this.rainIn = level.rain ? level.rain * this.rnd(0.35, 0.7) : Infinity
+    if (level.wanted) this.newWanted()
   }
 
   // ---- numbers that depend on upgrades and difficulty ----
   get diff() { return DIFFICULTY[this.difficulty] }
   get maxWater() { return [5, 7, 9, 12][this.up.well] }
-  get capacity() { return [30, 45, 70, 110][this.up.store] }
+  get capacity() { return [30, 45, 70, 110][this.up.store] + this.shelves * SHELF }
+  /** What one of these sells for right now. */
+  price(g: Good) { return Math.round(GOODS[g].price * (g === this.wanted ? 1.5 : 1)) }
+  /** Everything this level can bring forth. */
+  get goods(): Good[] {
+    const l = this.level
+    const raw = KINDS.filter((k) => l.buy.includes(k) || l.start[k]).map((k) => ANIMALS[k].gives)
+    const made = SHOP_KEYS.filter((s) => (l.have?.includes(s) || l.build?.includes(s)) && raw.includes(SHOPS[s].from)).map((s) => SHOPS[s].to)
+    return GOOD_KEYS.filter((g) => raw.includes(g) || made.includes(g) || this.store[g] > 0)
+  }
   get truckSize() { return [10, 15, 22, 34][this.up.truck] }
   get tripTime() { return [12, 10, 8, 6][this.up.truck] }
   get used() { return GOOD_KEYS.reduce((a, g) => a + this.store[g], 0) }
@@ -95,7 +126,7 @@ export class FarmGame {
   count(k: Kind) { return this.animals.filter((a) => a.kind === k && a.state !== 'leave').length }
   progress(i: number) {
     const g = this.level.goals[i]
-    return Math.min(g.n, g.kind === 'coins' ? this.coins : g.kind === 'good' ? this.made[g.good] : this.count(g.animal))
+    return Math.min(g.n, g.kind === 'coins' ? this.coins : g.kind === 'good' ? this.made[g.good] : g.kind === 'orders' ? this.served : this.count(g.animal))
   }
   get stars() { return this.time <= this.level.time[0] ? 3 : this.time <= this.level.time[1] ? 2 : 1 }
 
@@ -174,16 +205,67 @@ export class FarmGame {
     if (this.over || this.trip >= 0) return
     let room = this.truckSize
     let n = 0
+    this.value = 0
     for (const g of GOOD_KEYS) {
       const k = Math.min(load[g] ?? 0, this.store[g], room)
       this.load[g] = k
       this.store[g] -= k
       room -= k
+      this.value += k * this.price(g)
       n += k
     }
     if (!n) return
     this.trip = 0
     this.emit({ type: 'depart' })
+  }
+  canServe(o: Order) { return o.wants.every(([g, n]) => this.store[g] >= n) }
+  /** Hands the goods over from the store. */
+  serve(id: number) {
+    const o = this.orders.find((x) => x.id === id)
+    if (!o || this.over || !this.canServe(o)) return
+    for (const [g, n] of o.wants) this.store[g] -= n
+    this.orders.splice(this.orders.indexOf(o), 1)
+    this.served++
+    this.coins += o.pay
+    this.earned += o.pay
+    this.emit({ type: 'orderdone', order: o })
+    this.check()
+  }
+  get shelfPrice() { return shelfCost(this.shelves) }
+  addShelf() {
+    if (this.over) return
+    if (this.coins < this.shelfPrice) return this.say(`A new shelf costs 🪙${this.shelfPrice}.`)
+    this.coins -= this.shelfPrice
+    this.shelves++
+    this.emit({ type: 'shelf' })
+  }
+  private newWanted() {
+    const list = this.goods.filter((g) => g !== this.wanted)
+    if (!list.length) return
+    this.wanted = list[Math.floor(this.random() * list.length)]
+    this.wantedLeft = this.rnd(50, 75)
+    this.emit({ type: 'wanted', good: this.wanted })
+  }
+  /** Asks for things the farm can make now: animals and workshops it already has. */
+  private newOrder() {
+    const can = this.goods.filter((g) => this.store[g] > 1 || KINDS.some((k) => ANIMALS[k].gives === g && this.count(k)) || SHOP_KEYS.some((s) => SHOPS[s].to === g && this.shops[s].built && KINDS.some((k) => ANIMALS[k].gives === SHOPS[s].from && this.count(k))))
+    if (!can.length) return
+    const wants: Order['wants'] = []
+    const kinds = can.length > 1 && this.random() < 0.45 ? 2 : 1
+    let worth = 0
+    for (let i = 0; i < kinds; i++) {
+      const g = can.splice(Math.floor(this.random() * can.length), 1)[0]
+      const p = GOODS[g].price
+      const n = Math.max(1, Math.round((p <= 10 ? this.rnd(3, 7) : p <= 45 ? this.rnd(2, 4.4) : p <= 110 ? this.rnd(1, 3.2) : this.rnd(0.6, 2.2)) / (kinds > 1 ? 1.4 : 1)))
+      wants.push([g, n])
+      worth += p * n
+    }
+    const time = 95 * (this.difficulty === 'easy' ? 1.5 : this.difficulty === 'hard' ? 0.8 : 1)
+    const busy = this.orders.map((o) => o.who)
+    const names = VILLAGERS.filter((v) => !busy.includes(v))
+    const order: Order = { id: this.id++, who: names[Math.floor(this.random() * names.length)], wants, pay: Math.ceil((worth * 1.6 + 10) / 5) * 5, left: time, time }
+    this.orders.push(order)
+    this.emit({ type: 'order', order })
   }
   /** Tap a fox: a few taps scare it away, and make it drop a hen it has caught. */
   scare(id: number) {
@@ -199,6 +281,7 @@ export class FarmGame {
     if (f.hen) this.dropHen(f)
     f.state = 'flee'
     f.stun = 0
+    this.chased++
     this.exit(f)
     this.emit({ type: 'foxaway', fox: f })
   }
@@ -431,12 +514,36 @@ export class FarmGame {
       this.trip += dt
       if (this.trip >= this.tripTime) {
         this.trip = -1
-        const pay = GOOD_KEYS.reduce((a, g) => a + this.load[g] * GOODS[g].price, 0)
+        const pay = this.value
         for (const g of GOOD_KEYS) this.load[g] = 0
         this.coins += pay
         this.earned += pay
         this.emit({ type: 'paid', coins: pay })
       }
+    }
+    if (this.wanted && (this.wantedLeft -= dt) <= 0) this.newWanted()
+    if ((this.orderIn -= dt) <= 0) {
+      this.orderIn = this.level.orders! * this.rnd(0.75, 1.25)
+      if (this.orders.length < 3) this.newOrder()
+    }
+    for (const o of [...this.orders]) {
+      o.left -= dt
+      if (o.left > 0 || this.mode === 'free') continue
+      this.orders.splice(this.orders.indexOf(o), 1)
+      this.emit({ type: 'ordergone', order: o })
+    }
+    if (this.rain > 0) {
+      this.rain -= dt
+      for (const c of this.cells) {
+        c.target = Math.min(1, Math.max(c.target, Math.min(0.85, c.target + dt * 0.11)))
+        c.wet = Math.min(1, c.wet + dt * 0.25)
+      }
+      this.water = Math.min(this.maxWater, Math.floor(this.water) + (this.random() < dt * 0.6 ? 1 : 0))
+      if (this.rain <= 0) this.emit({ type: 'rain', on: false })
+    } else if ((this.rainIn -= dt) <= 0) {
+      this.rainIn = this.level.rain! * this.rnd(0.75, 1.25)
+      this.rain = 10
+      this.emit({ type: 'rain', on: true })
     }
     this.foxIn -= dt
     if (this.foxIn <= 0) {

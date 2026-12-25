@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { celebrate, formatTime, submitScore, useAuth, useGameSave, useGameSettings } from '../../platform/sdk'
 import { soundsEnabled } from '../../lib/theme'
-import { ANIMALS, FREE, KINDS, LEVELS, levelPoints, RUSH, UPGRADES, type Mode, type UpgradeKey } from './data'
+import { ANIMALS, FREE, GOOD_KEYS, GOODS, KINDS, LEVELS, levelPoints, RUSH, UPGRADES, type Mode, type Stats, type UpgradeKey } from './data'
 import type { FarmScene, FarmState } from './scene'
 import { FarmSound } from './sound'
-import { difficultyOf, FARM_DEFAULTS, NEW_SAVE, readSave, totalPoints, totalStars, type FarmSave } from './prefs'
-import { EndScreen, goalIcon, LevelScreen, MapScreen, MarketScreen, Panel, SettingsScreen, Stars, UpgradeScreen, type Result } from './screens'
+import { difficultyOf, FARM_DEFAULTS, NEW_SAVE, readSave, totalPoints, totalStars, withDay, type FarmSave } from './prefs'
+import { TripMap } from './TripMap'
+import { BadgeScreen, EndScreen, goalIcon, LevelScreen, MapScreen, MarketScreen, Panel, SettingsScreen, Stars, StoreScreen, UpgradeScreen, type Result } from './screens'
 import './farm.css'
 
-type Open = { kind: 'level'; i: number } | { kind: 'upgrades' | 'settings' | 'pause' | 'market' } | null
+type Open = { kind: 'level'; i: number } | { kind: 'upgrades' | 'settings' | 'pause' | 'market' | 'store' | 'badges' } | null
 
 export default function Farm() {
   const host = useRef<HTMLDivElement>(null)
@@ -70,6 +71,7 @@ export default function Farm() {
         mine = new FarmScene(host.current, prefs.quality)
         mine.onState = setSt
         mine.onToast = say
+        mine.onStore = () => setOpen({ kind: 'store' })
         mine.onMarket = () => setOpen({ kind: 'market' })
         mine.sound = sound.current
         return mine.load((p) => !dead && setProgress(p))
@@ -96,15 +98,21 @@ export default function Farm() {
     if (!game || !st) return
     const s = scene.current?.result() ?? st
     const { mode, level } = game
+    const winner = won && mode === 'level'
+    const day: Partial<Stats> = { coins: s.earned, orders: s.served, foxes: s.chased, wins: winner ? 1 : 0, perfect: winner && s.stars === 3 ? 1 : 0 }
+    for (const g of GOOD_KEYS) day[g] = s.made[g]
+    const done = withDay(save, day)
+    const badges = done.fresh
     if (mode === 'rush') {
       const points = Math.round(s.earned / 15)
-      setEnd({ won: true, mode, level, stars: 0, time: s.time, points, earned: s.earned, record: s.earned > save.rush })
-      setSave((c) => { const v = readSave(c); return { ...v, points: v.points + points, rush: Math.max(v.rush, s.earned) } })
+      setEnd({ won: true, mode, level, stars: 0, time: s.time, points, earned: s.earned, record: s.earned > save.rush, badges })
+      setSave({ ...done.save, points: done.save.points + points, rush: Math.max(save.rush, s.earned) })
       if (s.earned) void submitScore(user?.id ?? null, 'farm', 'rush', 300000, s.earned, true)
       return
     }
     if (!won) {
-      setEnd({ won, mode, level, stars: 0, time: s.time, points: 0, earned: s.earned, record: false })
+      setSave(done.save)
+      setEnd({ won, mode, level, stars: 0, time: s.time, points: 0, earned: s.earned, record: false, badges })
       return
     }
     const worth = levelPoints(level, s.stars, difficulty)
@@ -112,9 +120,9 @@ export default function Farm() {
     // The first win pays in full. After that: whatever is better than before, or a fifth for the work.
     const points = old ? Math.max(worth - old.points, Math.round(worth / 25) * 5) : worth
     const best = { stars: Math.max(s.stars, old?.stars ?? 0), points: Math.max(worth, old?.points ?? 0) }
-    const after = { ...save, points: save.points + points, best: { ...save.best, [level]: best } }
+    const after = { ...done.save, points: done.save.points + points, best: { ...save.best, [level]: best } }
     setSave(after)
-    setEnd({ won, mode, level, stars: s.stars, time: s.time, points, earned: s.earned, record: !old || s.stars > old.stars })
+    setEnd({ won, mode, level, stars: s.stars, time: s.time, points, earned: s.earned, record: !old || s.stars > old.stars, badges })
     celebrate(60 + s.stars * 50)
     void submitScore(user?.id ?? null, 'farm', 'campaign', s.time * 1000, totalPoints(after), true)
   }
@@ -135,6 +143,7 @@ export default function Farm() {
   useEffect(() => {
     sound.current?.volumes(muted ? { effects: 0, ambience: 0, music: 0 } : { effects: prefs.effects, ambience: prefs.ambience, music: prefs.music })
   }, [prefs.effects, prefs.ambience, prefs.music, muted, inside])
+  const tripNow = useCallback(() => scene.current?.tripNow ?? -1, [])
   const stopped = playing && !!open
   useEffect(() => {
     scene.current?.setPaused(stopped)
@@ -151,6 +160,7 @@ export default function Farm() {
       if (e.repeat || e.target instanceof HTMLInputElement) return
       if (e.key === 'Escape' || (playing && e.key === 'p')) setOpen((o) => (o ? null : playing ? { kind: 'pause' } : null))
       else if (playing && e.key === 'm') setOpen((o) => o ?? { kind: 'market' })
+      else if (playing && e.key === 's') setOpen((o) => o ?? { kind: 'store' })
     }
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('keydown', key)
@@ -212,7 +222,7 @@ export default function Farm() {
         <div style={{ backgroundImage: `linear-gradient(90deg, rgba(20,26,10,.78), rgba(20,26,10,.35) 55%, transparent), url(${import.meta.env.BASE_URL}farm/cover.webp)` }} className="farm-hero relative overflow-hidden rounded-3xl p-6 text-white shadow-2xl sm:p-10">
           <div className="relative z-10 max-w-md">
             <h1 className="text-4xl font-extrabold sm:text-5xl" style={{ fontFamily: 'var(--font-display)' }}>Mind your Farm</h1>
-            <p className="mt-2 text-white/90">Raise hens, sheep and cows, run a bakery, a weaving mill and a dairy, and keep the foxes away. {LEVELS.length} levels, or just farm in peace.</p>
+            <p className="mt-2 text-white/90">Raise hens, sheep, cows and pigs, run four workshops, fill the villagers’ orders, and keep the foxes away. {LEVELS.length} levels, or just farm in peace.</p>
             <button className="mt-5 rounded-2xl bg-amber-400 px-6 py-3 text-lg font-extrabold text-amber-950 shadow-lg transition hover:scale-105" onClick={enter}>{totalStars(save) ? 'Back to the farm' : 'Start farming'}</button>
             {totalStars(save) > 0 && <p className="mt-3 text-sm font-semibold text-white/90">⭐ {totalStars(save)} of {LEVELS.length * 3} · 🏅 {save.points} points to spend</p>}
           </div>
@@ -251,7 +261,7 @@ export default function Farm() {
           )}
         </div>
       )}
-      {ready && !game && <MapScreen save={save} onLevel={(i) => setOpen({ kind: 'level', i })} onMode={(m) => play(m, 0)} onUpgrades={() => setOpen({ kind: 'upgrades' })} onSettings={() => setOpen({ kind: 'settings' })} onLeave={leave} />}
+      {ready && !game && <MapScreen save={save} onLevel={(i) => setOpen({ kind: 'level', i })} onMode={(m) => play(m, 0)} onUpgrades={() => setOpen({ kind: 'upgrades' })} onBadges={() => setOpen({ kind: 'badges' })} onSettings={() => setOpen({ kind: 'settings' })} onLeave={leave} />}
       {ready && game && level && st && (
         <>
           <div className="farm-hud top">
@@ -263,6 +273,8 @@ export default function Farm() {
               <div key={i} className={`farm-pill ${st.progress[i] >= g.n ? 'done' : ''}`} title="Goal">{goalIcon(g)} {st.progress[i]}<span className="opacity-70">/ {g.n}</span><span className="farm-bar w-10 sm:w-20"><i style={{ width: `${(st.progress[i] / g.n) * 100}%` }} /></span></div>
             ))}
             {game.mode === 'rush' && <div className="farm-pill">Earned 🪙 {st.earned}</div>}
+            {st.wanted && <div className="farm-pill" title={`The market pays half as much again for ${GOODS[st.wanted].many}`}>📈 {GOODS[st.wanted].icon} 🪙 {st.price[st.wanted]}</div>}
+            {st.orders.length > 0 && <button className="farm-pill order" onClick={() => setOpen({ kind: 'store' })}>📜 {st.orders.length} {st.orders.length === 1 ? 'order' : 'orders'}</button>}
             {st.hungry > 0 && <div className="farm-pill warn">🌱 {st.hungry} hungry</div>}
             {st.foxes > 0 && <div className="farm-pill danger">🦊 Fox!</div>}
           </div>
@@ -271,6 +283,8 @@ export default function Farm() {
             <button className="farm-icon" onClick={() => scene.current?.zoom(1.25)} aria-label="Zoom out">−</button>
             <button className="farm-icon speed" onClick={() => setPrefs({ speed: (prefs.speed % 3) + 1 })} aria-label={`Game speed ${prefs.speed}`} title="Game speed">{prefs.speed}×</button>
           </div>
+          <div className="farm-foot">
+          {st.trip >= 0 && <TripMap st={st} now={tripNow} big={prefs.bigMap} onSize={() => setPrefs({ bigMap: !prefs.bigMap })} />}
           <div className="farm-hud bottom">
             <div className="farm-buy">
               {KINDS.filter((k) => level.buy.includes(k)).map((k) => (
@@ -279,10 +293,15 @@ export default function Farm() {
                 </button>
               ))}
             </div>
-            <button className="farm-btn sell" onClick={() => setOpen({ kind: 'market' })}>
-              🚚 <span>{st.trip >= 0 ? 'At market' : 'Market'}<small>Store {st.used} / {st.capacity}</small>
-                {st.trip >= 0 && <span className="farm-bar"><i style={{ width: `${st.trip * 100}%` }} /></span>}</span>
+            <div className="farm-buy">
+            <button className="farm-btn store" onClick={() => setOpen({ kind: 'store' })} aria-label="Open the store">
+              📦 <span><i className="farm-word">Store</i><small>{st.used} / {st.capacity}</small></span>
             </button>
+            <button className="farm-btn sell" onClick={() => setOpen({ kind: 'market' })} aria-label="Load the truck">
+              🚚 <span><i className="farm-word">{st.trip >= 0 ? 'On its way' : 'Market'}</i><small><i className="farm-word">Truck: </i>{st.truckSize}</small></span>
+            </button>
+            </div>
+          </div>
           </div>
         </>
       )}
@@ -293,6 +312,8 @@ export default function Farm() {
         <SettingsScreen prefs={prefs} inLevel={!!game} muted={muted} onReset={clear} onClose={() => setOpen(game ? { kind: 'pause' } : null)}
           set={(p) => { if (p.quality && p.quality !== prefs.quality) fresh(); setPrefs(p) }} />
       )}
+      {ready && open?.kind === 'badges' && <BadgeScreen save={save} onClose={() => setOpen(null)} />}
+      {ready && open?.kind === 'store' && st && playing && <StoreScreen st={st} onServe={(id) => scene.current?.serve(id)} onShelf={() => scene.current?.addShelf()} onMarket={() => setOpen({ kind: 'market' })} onClose={() => setOpen(null)} />}
       {ready && open?.kind === 'market' && st && playing && <MarketScreen st={st} onSell={(l) => { scene.current?.sell(l); setOpen(null) }} onClose={() => setOpen(null)} />}
       {ready && open?.kind === 'pause' && level && playing && (
         <Panel title="Paused" onClose={() => setOpen(null)}>
@@ -300,6 +321,7 @@ export default function Farm() {
           <ul className="farm-help">
             <li>Tap the lawn to water it. Animals eat the grass and leave eggs, wool or milk. Tap those to collect them.</li>
             <li>Tap a workshop to put goods from your store to work.</li>
+            <li>Tap the store to see your goods, fill villagers’ orders and add shelves.</li>
             <li>Tap the truck to sell. Tap foxes to chase them off.</li>
             <li>Drag to turn, scroll or pinch to zoom, right-drag or two fingers to move.</li>
           </ul>

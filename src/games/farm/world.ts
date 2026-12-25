@@ -261,7 +261,7 @@ function paintMask() {
     }
     c.restore()
   }
-  const { barn, house, store, well, coop, truck, road, bakery, dairy, weaver } = LAYOUT
+  const { barn, house, store, well, coop, truck, road, bakery, dairy, weaver, kitchen } = LAYOUT
   const dirt: [number, number, number] = [235, 0, 0]
   const worn: [number, number, number] = [120, 0, 0]
   stroke(dirt, 3.7, [[-60, road], [60, road]])
@@ -274,7 +274,7 @@ function paintMask() {
   spot([200, 0, 0], barn.x + 1.4, barn.z + 4, 3)
   spot([150, 0, 0], store.x - 0.6, store.z + 1.3, 3)
   spot([110, 0, 0], coop.x, coop.z + 1, 1.6)
-  for (const k of [bakery, dairy, weaver]) {
+  for (const k of [bakery, dairy, weaver, kitchen]) {
     spot([170, 0, 0], k.pad.x, k.pad.z, 1.7)
     spot([190, 0, 0], k.x + Math.sin(k.ry) * 2, k.z + Math.cos(k.ry) * 2, 2.6)
   }
@@ -291,6 +291,7 @@ function paintMask() {
   box(store.x, store.z, 3.4, 2.6, store.ry, 210)
   box(coop.x, coop.z, 1.6, 1.1, coop.ry, 180, 0.6)
   box(dairy.x, dairy.z, 3.7, 2.9, dairy.ry, 220)
+  box(kitchen.x, kitchen.z, 4.6, 3.6, kitchen.ry, 220)
   box(weaver.x, weaver.z, 4.3, 3.1, weaver.ry, 220)
   spot([0, 0, 255], bakery.x, bakery.z, 3)
   box(bakery.x + Math.cos(bakery.ry) * 2.35, bakery.z - Math.sin(bakery.ry) * 2.35, 2.3, 2.3, bakery.ry, 220)
@@ -417,7 +418,7 @@ function scatter(scene: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Ma
 // ---- everything together ---------------------------------------------------------------
 
 export interface ShopView { group: THREE.Group; plot: THREE.Group; spin: { o: THREE.Object3D; axis: 'x' | 'y' | 'z'; speed: number }[]; chimney: THREE.Vector3; badge: THREE.Vector3 }
-export interface World { shops: Record<Shop, ShopView>; tractor: THREE.Group; setLight: (l: Light) => void; group: THREE.Group; wheel: THREE.Object3D; wet: THREE.DataTexture; sun: THREE.DirectionalLight; sky: THREE.Mesh; weather: Weather; update: (t: number) => void }
+export interface World { shops: Record<Shop, ShopView>; tractor: THREE.Group; setLight: (l: Light, to?: Light, k?: number) => void; group: THREE.Group; wheel: THREE.Object3D; wet: THREE.DataTexture; sun: THREE.DirectionalLight; sky: THREE.Mesh; weather: Weather; update: (t: number) => void }
 
 export function buildWorld(a: Assets, scene: THREE.Scene, q: Quality): World {
   const r = rng(11)
@@ -513,7 +514,7 @@ export function buildWorld(a: Assets, scene: THREE.Scene, q: Quality): World {
   P('wooden_crate_01', L.barn.x + 3.5, L.barn.z + 3.1, { s: 1.5, y: 0.28, ry: 0.5 })
   P('wicker_basket_01', L.house.x - 1.5, L.house.z + 2.9, { s: 1.4 })
   P('wooden_lantern_01', L.house.x + 0.95, L.house.z + 3)
-  for (const [x, z, s] of [[1.6, -9.6, 1.5], [15.4, 1.2, 1.2], [-15.6, -6.6, 1.4]]) P('tree_stump_01', x, z, { s })
+  for (const [x, z, s] of [[5.2, -8.4, 1.3], [15.4, 1.2, 1.2], [-15.6, -6.6, 1.4]]) P('tree_stump_01', x, z, { s })
   for (let i = 0; i < (low ? 16 : 34); i++) {
     const [x, z] = [r(-36, 36), r(-27, 23)]
     if (blocked(x, z, 1.1) || mask.at(x, z, 0) > 0.2) continue
@@ -535,11 +536,11 @@ export function buildWorld(a: Assets, scene: THREE.Scene, q: Quality): World {
     o.position.set(x, y, z)
     return o
   }
-  const shop = (k: Shop, spin: ShopView['spin'], chimney: [number, number, number], extra: [string, THREE.Matrix4][] = [], size = 3.4) => {
+  const shop = (k: Shop, spin: ShopView['spin'], chimney: [number, number, number], extra: [string, THREE.Matrix4][] = [], size = 3.4, body = F(k)) => {
     const at = place(L[k].x, 0, L[k].z, L[k].ry)
     const batch = new Batch()
-    batch.add(F(k), new THREE.Matrix4())
-    for (const [n, m] of extra) batch.add(F(n), m)
+    batch.add(body, k === 'kitchen' ? place(0, 0, 0, 0, 0.84) : new THREE.Matrix4())
+    for (const [n, m] of extra) batch.add(k === 'kitchen' ? parts(a.models.props, n, true) : F(n), m)
     const g = new THREE.Group()
     g.add(batch.build(w), ...spin.map((s) => s.o))
     g.applyMatrix4(at)
@@ -559,9 +560,10 @@ export function buildWorld(a: Assets, scene: THREE.Scene, q: Quality): World {
     group.add(g, plot)
     shops[k] = { group: g, plot, spin, chimney: new THREE.Vector3(...chimney).applyMatrix4(at), badge: new THREE.Vector3(0, size, 0.6).applyMatrix4(at) }
   }
-  shop('bakery', [{ o: moving('bakery_sails', 0, 4.45, 1.55), axis: 'z', speed: -1.5 }], [2.7, 4.2, -0.65], [], 6.9)
+  shop('bakery', [{ o: moving('bakery_sails', 0, 4.45, 1.55), axis: 'z', speed: -1.5 }], [2.7, 4.2, -0.65], [], 5)
   shop('dairy', [{ o: moving('dairy_churn', -0.1, 0.8, 1.95), axis: 'x', speed: 4.2 }], [1.35, 1.7, 1.95], [], 4.5)
   shop('weaver', [{ o: moving('weaver_wheel', 2.98, 0.95, 0), axis: 'x', speed: 5.5 }, { o: moving('spool', -0.36 + 0.65, 0.55, 2), axis: 'y', speed: 7 }, { o: moving('spool', 0.65 + 0.36, 0.55, 2), axis: 'y', speed: -7 }], [1.55, 4.9, -1], [['spool_stand', place(0.65, 0, 2)]], 4.6)
+  shop('kitchen', [], [1.25, 4.2, -0.45], [['wine_barrel_01', place(-1.9, 0, 2.2)], ['wine_barrel_01', place(-1.25, 0, 2.35, 1)], ['wicker_basket_01', place(1.5, 0, 2.2, 0.4, 1.5)], ['wooden_crate_01', place(2, 0, 2.1, 0.2, 1.5)], ['wooden_lantern_01', place(0.9, 0, 2.2)]], 4.4, parts(a.models.buildings, 'home_b', true))
 
   // The tractor, pulling its plough round the fields.
   const tractor = new THREE.Group()
@@ -696,15 +698,20 @@ export function buildWorld(a: Assets, scene: THREE.Scene, q: Quality): World {
     evening: { sun: '#ffb468', power: 6.6, dir: [0.84, 0.42, 0.3], env: 0.4, fog: '#d9b998', sky: '#ffd2a0' },
     cloudy: { sun: '#e6e9ea', power: 3.3, dir: [-0.6, 0.72, 0.1], env: 0.82, fog: '#aebbc2', sky: '#c3ccd2' },
   }
-  const setLight = (k: Light) => {
-    const l = LIGHTS[k]
-    w.sun.value.set(...l.dir).normalize()
+  const c1 = new THREE.Color()
+  const v1 = new THREE.Vector3()
+  /** `to` and `k` (0..1) fade towards another light, for passing showers. */
+  const setLight = (from: Light, to = from, k = 0) => {
+    const l = LIGHTS[from]
+    const m = LIGHTS[to]
+    const mix = (x: number, y: number) => x + (y - x) * k
+    w.sun.value.set(...l.dir).lerp(v1.set(...m.dir), k).normalize()
     sun.position.copy(w.sun.value).multiplyScalar(60).add(sun.target.position)
-    sun.color.set(l.sun)
-    sun.intensity = l.power
-    scene.environmentIntensity = l.env
-    ;(scene.fog as THREE.Fog).color.set(l.fog)
-    ;(sky.material as THREE.MeshBasicMaterial).color.set(l.sky)
+    sun.color.set(l.sun).lerp(c1.set(m.sun), k)
+    sun.intensity = mix(l.power, m.power)
+    scene.environmentIntensity = mix(l.env, m.env)
+    ;(scene.fog as THREE.Fog).color.set(l.fog).lerp(c1.set(m.fog), k)
+    ;(sky.material as THREE.MeshBasicMaterial).color.set(l.sky).lerp(c1.set(m.sky), k)
   }
   setLight('noon')
   return {
@@ -721,7 +728,7 @@ export function buildWorld(a: Assets, scene: THREE.Scene, q: Quality): World {
 function blocked(x: number, z: number, pad: number) {
   const L = LAYOUT
   const near = (p: { x: number; z: number }, d: number) => Math.hypot(x - p.x, z - p.z) < d + pad
-  if (near(L.barn, 3.8) || near(L.house, 3) || near(L.store, 2.2) || near(L.well, 1) || near(L.coop, 1) || near(L.pump, 1) || L.deer.some(([, dx, dz]) => near({ x: dx, z: dz }, 1.6)) || near(L.silo, 1.5) || near(L.bakery, 4.2) || near(L.dairy, 3.6) || near(L.weaver, 3.6)) return true
+  if (near(L.barn, 3.8) || near(L.house, 3) || near(L.store, 2.2) || near(L.well, 1) || near(L.coop, 1) || near(L.pump, 1) || L.deer.some(([, dx, dz]) => near({ x: dx, z: dz }, 1.6)) || near(L.silo, 1.5) || near(L.bakery, 4.2) || near(L.dairy, 3.6) || near(L.weaver, 3.6) || near(L.kitchen, 3.2)) return true
   if (L.village.some((h) => near(h, 3.2))) return true
   if (L.crops.some((f) => Math.abs(x - f.x) < f.w / 2 + pad && Math.abs(z - f.z) < f.d / 2 + pad)) return true
   if (x > FX0 - pad && x < FX0 + FW + pad && z > FZ0 - pad && z < FZ0 + FH + pad) return true

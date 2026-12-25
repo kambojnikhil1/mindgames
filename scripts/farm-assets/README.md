@@ -17,10 +17,11 @@ All sources are CC0 (public domain): free for any use, no credit required. Thank
 | Raven (`raven-0`) | Teh_Bucket, OpenGameArt |
 | Sounds: animals (`baby-animals-sounds-pack`, `sheep-baa`, `crow-caw`), dog growl | Technopeasant, AntumDeluge, zeroisnotnull, qubodup |
 | Sounds: truck and tractor, workshops, hammering, splashes, coins | GGBotNet, rubberduck, bart, ezwa, coin sound packs by Enci23 and syncopika |
+| Sound: order bell (`correct-bell`) | Fupi, OpenGameArt |
 | Sounds: birds and morning (`ambient-bird-sounds`, `amb-morning-sounds-perfect-loop`) | isaiah658, Kresiek The Furry |
 | Music (`gone-fishin`) | You're Perfect Studio, used under its CC0 option |
 
-The hen and rooster calls are synthesised in `sounds.py`. The windmill bakery, dairy, weaving mill, silo, tractor and goods are our own designs, built in `factories.py`.
+The hen and rooster calls and the rain are synthesised in `sounds.py`. The windmill bakery, dairy, weaving mill, silo, tractor and goods are our own designs, built in `factories.py`.
 
 The barn, houses, store, well, hen house, wind pump and fences are our own designs, built in `buildings.py` and covered with the Poly Haven photos.
 
@@ -33,6 +34,7 @@ Needs Python 3.13 with `bpy numpy pillow` (Blender as a Python package) and `@gl
 3. `leaves.py`, `tufts.py` and `trunks.py` turn the heavy scanned plants into light ones.
 4. `animals.py hen|rooster|horse`, `critters.py sheep|fox|dog|pig|cow` (rename `cow2.glb` to `cow.glb`), `wild.py doe|stag|rabbit|raven|butterfly`, `buildings.py`, `factories.py` (both use `kit.py`), `nature.py trees|props|truck` write `out/*.glb`.
 5. `ground.py` writes the ground, leaf and sky pictures; `pack.sh` compresses the models into `public/farm`.
-6. `sounds.py` (needs `ffmpeg`) trims the recordings into `public/farm/snd`.
+6. `map.py` renders the picture map of the road to market (`work/map.png`), writes the road itself to `work/route.json` (copied into `src/games/farm/route.ts`), and with `truck` draws the little truck from 24 sides (joined 6 x 4 into `truck-map.webp`). `preview` makes a quick half-size version.
+7. `sounds.py` (needs `ffmpeg`) trims the recordings into `public/farm/snd`.
 
 `cover.webp` is a screenshot of the game. New files must also be added to `offlineFiles` in `src/games/farm/manifest.ts`.

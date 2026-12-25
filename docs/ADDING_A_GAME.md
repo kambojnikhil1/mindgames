@@ -106,7 +106,7 @@ const game: GameManifest = {
   `<div className="stage-grid"><div className="stage-board">board…</div><div>side panel</div></div>`
   and drop `<ResizeHandle />` (from `src/platform/stage.tsx`) inside the board's box.
   The game bar then shows − / Size / + with presets and Fit to screen.
-- **Playing cards**: `src/platform/cards/PlayingCard.tsx` (3D flip, card backs, felt table).
+- **Playing cards**: `src/platform/cards/PlayingCard.tsx` (3D flip, card backs, jokers, felt table) and `src/platform/cards/deck.ts` (decks and shuffling, no React: import this one from engines).
 - **3D games** (Ludo, Carrom) use three.js, imported only from the game's own `scene.ts`
   through a dynamic `import('./scene')`, so nobody downloads it until they open the game.
 

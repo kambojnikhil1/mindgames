@@ -13,6 +13,7 @@ const PlayerProfile = lazy(() => import('./pages/PlayerProfile'))
 const Leaderboard = lazy(() => import('./pages/Leaderboard'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
+const Admin = lazy(() => import('./pages/Admin'))
 const Catalog = lazy(() => import('./pages/Catalog'))
 
 export default function App() {
@@ -26,6 +27,7 @@ export default function App() {
           <Route path="login" element={<Login />} />
           <Route path="profile" element={<Profile />} />
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path="admin" element={<Admin />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="friends" element={<Friends />} />
           <Route path="u/:username" element={<PlayerProfile />} />

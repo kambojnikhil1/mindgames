@@ -81,6 +81,19 @@ A portal of mind games, built for **learning and improving**, not just playing. 
 - **Database (rerun `supabase/setup.sql`):** any game key accepted for scores and play time, leaderboards for any game (higher-is-better supported), cloud saves, a generic dashboard, totals across games, and a rate limit on score saves.
 - **Chess:** clicking to move now highlights the piece and shows dots on its possible moves (a bug had hidden all square highlights). The computer waits at least 1 second and its piece slides visibly; both are adjustable in Chess ⚙️ Settings.
 
+## Phase 9 (eleven more games, bots and an admin page)
+- **New games:** Word Guess, Starfield, Reversi, Checkers, Number Merge, Mahjong Tiles, Minefield, Picture Logic, Binary Grid, Math Sprint and Type Race. Reversi and Checkers can be played online with a room code.
+- **Bots:** 60 computer players with realistic names appear on leaderboards as targets, and as "bots ready to play" on the home page. They always carry a 🤖 badge, get no rank, and are never added to player numbers.
+- **Admin page (`/admin`):** real players (online now, active, new, hours, per game) and bots shown separately, a player list, and bot controls.
+
+**After pulling Phase 9:** run `supabase/setup.sql` again, then make yourself an admin by running this once in the SQL Editor with your own sign-in email:
+
+```sql
+insert into public.admins (user_id)
+select id from auth.users where email = 'you@example.com'
+on conflict do nothing;
+```
+
 ### Reviewing fair-play reports
 
 In the Supabase SQL Editor:
@@ -154,5 +167,7 @@ Edit `src/config.ts` → `SUPPORT`. If you add your UPI ID (VPA), e.g. `81939894
 - **Next ideas:** Go, in-game chat with friends, Swiss tournaments, automatic engine-similarity checks for reported games, mobile app (PWA)
 
 ## License note
+The Word Guess dictionary comes from the `word-list` package (MIT). Picture Logic pictures are made from Noto Color Emoji (SIL Open Font License).
+
 
 The opening names (`public/openings.json`, built by `scripts/build-openings.mjs`) come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0). Stockfish is GPLv3. The engine files in `public/engine/` are distributed unmodified from the `stockfish` npm package.

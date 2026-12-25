@@ -11,6 +11,7 @@ import SocialPresence from './SocialPresence'
 import ThemePanel from './ThemePanel'
 import BackgroundFx from './BackgroundFx'
 import { usePlayTimeTracker } from '../lib/playtime'
+import { useIsAdmin } from '../lib/admin'
 import { gameForPath } from '../platform/registry'
 import { Spinner } from '../platform/GameShell'
 
@@ -25,6 +26,7 @@ export default function Layout() {
   const { user, profile, signOut } = useAuth()
   const location = useLocation()
   const online = useOnline()
+  const links = useIsAdmin() ? [...LINKS, ['/admin', '🛠️ Admin'] as const] : LINKS
   usePlayTimeTracker(location.pathname)
   // A game keeps its shell mounted while moving between its own sub-pages.
   const game = gameForPath(location.pathname)
@@ -36,21 +38,21 @@ export default function Layout() {
     <div className="flex min-h-screen flex-col">
       <BackgroundFx />
       <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/75 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-4">
           <div className="flex items-center gap-4">
             <Link to="/" className="group flex items-center gap-1.5 text-lg font-extrabold" style={{ fontFamily: 'var(--font-display)' }}>
               <span className="wiggle inline-block text-2xl">🧠</span>
               <span className="bg-gradient-to-r from-emerald-300 to-emerald-500 bg-clip-text text-transparent">{SITE_NAME}</span>
             </Link>
             <nav className="hidden gap-0.5 xl:flex">
-              {LINKS.map(([to, label]) => (
+              {links.map(([to, label]) => (
                 <NavLink key={to} to={to} className={navClass}>
                   {label}
                 </NavLink>
               ))}
             </nav>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 max-sm:[&_button]:!px-2 sm:gap-2">
             <ThemePanel />
             <ContactButton />
             <SupportButton />
@@ -65,7 +67,7 @@ export default function Layout() {
                   </span>
                   <span className="max-w-28 truncate">{profile?.username ?? user.email}</span>
                 </Link>
-                <button className="btn-ghost whitespace-nowrap px-3 py-1.5" onClick={signOut}>Sign out</button>
+                <button className="btn-ghost whitespace-nowrap px-2 py-1.5 sm:px-3" onClick={signOut} aria-label="Sign out" title="Sign out"><span className="hidden sm:inline">Sign out</span><span className="sm:hidden" aria-hidden>🚪</span></button>
               </>
             ) : (
               isSupabaseConfigured && <Link to="/login" className="btn-primary whitespace-nowrap px-3 py-1.5">Sign in</Link>
@@ -73,7 +75,7 @@ export default function Layout() {
           </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-4 pb-2 xl:hidden">
-          {LINKS.map(([to, label]) => (
+          {links.map(([to, label]) => (
             <NavLink key={to} to={to} className={navClass}>{label}</NavLink>
           ))}
         </nav>

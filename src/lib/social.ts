@@ -120,14 +120,21 @@ export const leaderboard = (category: string, friendsOnly = false, game = 'chess
   rpc<BoardRow[]>('leaderboard', game === 'chess' ? { p_category: category, p_friends_only: friendsOnly, p_limit: 100 } : { p_category: category, p_friends_only: friendsOnly, p_limit: 100, p_game: game })
 
 export interface ScoreRow {
-  rank: number
+  /** Null for bots: only people are ranked. */
+  rank: number | null
   user_id: string
   username: string
   time_ms: number
   score: number | null
   created_at: string
+  is_bot?: boolean
 }
+/** Best result per player, with computer players mixed in as targets (`is_bot`). */
 export const scoreLeaderboard = (game: string, mode: string, higherIsBetter = false) =>
+  rpc<ScoreRow[]>('score_board', { p_game: game, p_mode: mode, p_limit: 100, p_higher_better: higherIsBetter })
+    // Databases set up before bots existed only have the people-only version.
+    .catch(() => peopleLeaderboard(game, mode, higherIsBetter))
+const peopleLeaderboard = (game: string, mode: string, higherIsBetter: boolean) =>
   rpc<ScoreRow[]>('score_leaderboard', higherIsBetter ? { p_game: game, p_mode: mode, p_limit: 100, p_higher_better: true } : { p_game: game, p_mode: mode, p_limit: 100 })
 
 /**

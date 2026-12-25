@@ -8,6 +8,8 @@ import { LIVE_GAMES, getGame } from '../platform/registry'
 const GAMES = LIVE_GAMES.filter((g) => g.leaderboard)
 const medal = (rank: number) => (rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : rank)
 
+const BotBadge = () => <span className="ml-1 inline-block whitespace-nowrap rounded-full border border-slate-600 bg-slate-800 px-2 py-px text-[11px] font-semibold text-slate-300" title="Computer player">🤖 Bot</span>
+
 export default function Leaderboard() {
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
@@ -20,6 +22,7 @@ export default function Leaderboard() {
   const friendsOnly = params.get('friends') === '1'
   const [rows, setRows] = useState<BoardRow[] | ScoreRow[] | null>(null)
   const [error, setError] = useState('')
+  const [bots, setBots] = useState(true)
 
   useEffect(() => {
     if (!isSupabaseConfigured || !lb || !boardKey) return
@@ -42,6 +45,8 @@ export default function Leaderboard() {
   if (!isSupabaseConfigured) return <p className="card text-slate-400">Leaderboards need Supabase. See the README to connect it.</p>
   if (!game || !lb) return <p className="card text-slate-400">No leaderboards yet.</p>
 
+  const isBot = (r: BoardRow | ScoreRow) => 'is_bot' in r && !!r.is_bot
+  const shown = (rows ?? []).filter((r) => bots || !isBot(r))
   const note = lb.kind === 'rating' ? lb.note?.(boardKey) : lb.note
   const playPath = lb.kind === 'rating' ? (lb.playPath?.(boardKey) ?? game.path) : game.path
   const scoreCol = lb.kind === 'rating' ? 'Rating' : lb.rank === 'time' ? 'Time' : (lb.scoreLabel ?? 'Score')
@@ -88,12 +93,19 @@ export default function Leaderboard() {
         )}
       </div>
 
+      {rows?.some(isBot) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-400">
+          <span><BotBadge /> are computer players: targets to beat. Only people are ranked.</span>
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-emerald-500" checked={bots} onChange={(e) => setBots(e.target.checked)} /> Show bots</label>
+        </div>
+      )}
+
       <div className="card overflow-x-auto p-0">
         {error ? (
           <p className="p-4 text-red-400">{error}</p>
         ) : rows === null ? (
           <p className="p-4 text-slate-400">Loading…</p>
-        ) : rows.length === 0 ? (
+        ) : shown.length === 0 ? (
           <p className="p-6 text-center text-slate-400">
             No one here yet. <Link to={playPath} className="text-emerald-400">Be the first!</Link>
           </p>
@@ -108,11 +120,11 @@ export default function Leaderboard() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.user_id} className={`border-t border-slate-800 ${r.user_id === user?.id ? 'bg-emerald-500/10' : ''}`}>
-                  <td className="px-4 py-2 font-semibold">{medal(r.rank)}</td>
+              {shown.map((r) => (
+                <tr key={r.user_id} className={`border-t border-slate-800 ${r.user_id === user?.id ? 'bg-emerald-500/10' : isBot(r) ? 'text-slate-400' : ''}`}>
+                  <td className="px-4 py-2 font-semibold">{r.rank === null ? <span title="Computer player, not ranked">–</span> : medal(r.rank)}</td>
                   <td className="px-4 py-2">
-                    <Link to={`/u/${r.username}`} className="hover:text-emerald-300">{r.username}</Link>
+                    {isBot(r) ? <>{r.username} <BotBadge /></> : <Link to={`/u/${r.username}`} className="hover:text-emerald-300">{r.username}</Link>}
                     {'online' in r && r.online && <span className="ml-2 inline-block h-2 w-2 rounded-full bg-emerald-400" title="Online" />}
                   </td>
                   {'rating' in r ? (
@@ -128,7 +140,7 @@ export default function Leaderboard() {
                   ) : (
                     <>
                       <td className="px-4 py-2 text-right font-mono font-semibold">{formatTime(r.time_ms)}</td>
-                      <td className="px-4 py-2 text-right text-slate-400">{new Date(r.created_at).toLocaleDateString()}</td>
+                      <td className="px-4 py-2 text-right text-slate-400">{isBot(r) ? '' : new Date(r.created_at).toLocaleDateString()}</td>
                     </>
                   )}
                 </tr>

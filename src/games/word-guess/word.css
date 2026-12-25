@@ -1,0 +1,28 @@
+.wg { --hit: #10b981; --near: #f59e0b; --miss: #475569; --empty: color-mix(in oklab, var(--s-800) 70%, transparent); }
+.wg.contrast { --hit: #f97316; --near: #38bdf8; }
+.wg-tile {
+  position: relative; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 22%;
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(1.2rem, calc(var(--tile) * 0.52), 3.4rem); text-transform: uppercase; line-height: 1;
+  background: var(--empty); color: var(--s-50); border: 2px solid var(--s-700);
+}
+.wg-tile.typed { border-color: var(--a-400); animation: wg-type 0.12s ease; }
+.wg-tile.show { color: #fff; border-color: transparent; animation: wg-flip 0.55s ease both; animation-delay: calc(var(--i) * 0.16s); text-shadow: 0 2px 3px rgba(0,0,0,.35); }
+.wg-tile.still { animation: none; }
+.wg-tile.hit { --c: var(--hit); } .wg-tile.near { --c: var(--near); } .wg-tile.miss { --c: var(--miss); }
+.wg-tile.show { background: var(--c); box-shadow: inset 0 -6px 0 rgba(0,0,0,.22), 0 6px 14px -6px rgba(0,0,0,.6); }
+.wg-glossy .show::after { content: ''; position: absolute; inset: 5% 7% 52%; border-radius: 40% 40% 50% 50%; background: linear-gradient(rgba(255,255,255,.5), rgba(255,255,255,.05)); }
+.wg-wood .show { background: repeating-linear-gradient(94deg, rgba(0,0,0,.12) 0 2px, transparent 2px 9px), linear-gradient(135deg, color-mix(in oklab, var(--c), #fff 12%), var(--c)); }
+.wg-candy .show { background: repeating-linear-gradient(45deg, rgba(255,255,255,.2) 0 8px, transparent 8px 16px), var(--c); border-radius: 50%; }
+.wg-flat .show { box-shadow: none; border-radius: 8%; }
+.wg-row.shake { animation: wg-shake 0.45s; }
+.wg-row.win .wg-tile { animation: wg-bounce 0.6s ease calc(var(--i) * 0.09s) both; }
+.wg-key {
+  height: clamp(42px, 6.6vh, 58px); flex: 1; border-radius: 10px; font-weight: 700; text-transform: uppercase; color: var(--s-50);
+  background: var(--s-700); box-shadow: inset 0 -3px 0 rgba(0,0,0,.25); transition: background .3s, transform .08s; touch-action: manipulation;
+}
+.wg-key:active { transform: translateY(2px); }
+.wg-key.hit { background: var(--hit); color: #fff; } .wg-key.near { background: var(--near); color: #fff; } .wg-key.miss { background: var(--s-900); color: var(--s-500); }
+@keyframes wg-type { from { transform: scale(1.12); } }
+@keyframes wg-flip { 0% { transform: rotateX(0); background: var(--empty); } 49% { background: var(--empty); } 50% { transform: rotateX(90deg); } 100% { transform: rotateX(0); } }
+@keyframes wg-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+@keyframes wg-bounce { 40% { transform: translateY(-28%) scale(1.05); } }

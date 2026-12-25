@@ -110,6 +110,12 @@ const game: GameManifest = {
 - **3D games** (Ludo, Carrom) use three.js, imported only from the game's own `scene.ts`
   through a dynamic `import('./scene')`, so nobody downloads it until they open the game.
 
+### Ready-made pieces for puzzle and board games
+
+- `platform/kit.tsx` (exported by the SDK): `StartScreen`, `ResultCard`, `useClock` (pauses in a hidden tab), `useFinish`, `ShareButton`, and `rng` / `dayKey` for daily puzzles that are the same for everyone.
+- `platform/duel.ts` + `DuelLobby.tsx`: describe the rules of a two-player game (`Rules`) and get four computer levels, two players on one device, and online rooms with a share code. See `src/games/reversi`.
+- Bots on the leaderboard: add a row per mode to `bot_boards` in a new migration. Bots are always badged and never ranked.
+
 ## Offline play
 
 Every game can be downloaded for offline play with no extra work. At build time
@@ -138,6 +144,17 @@ Everything a game needs is inside `src/games/<key>/`. To change one game, only o
 | Ludo 3D | `src/games/ludo` | `Ludo.tsx` (turns, UI), `engine.ts` (rules, computer), `scene.ts` (3D) |
 | Carrom 3D | `src/games/carrom` | `Carrom.tsx` (rules, controls), `physics.ts` (physics, computer), `scene.ts` (3D) |
 | Solitaire | `src/games/solitaire` | `Solitaire.tsx`, `engine.ts` |
+| Word Guess | `src/games/word-guess` | `WordGuess.tsx`, `engine.ts`, `answers.ts` (only append), `dict4/5/6.ts` |
+| Starfield | `src/games/starfield` | `Starfield.tsx`, `engine.ts` (single-solution generator) |
+| Reversi | `src/games/reversi` | `Reversi.tsx`, `engine.ts` (rules for `platform/duel.ts`) |
+| Checkers | `src/games/checkers` | `Checkers.tsx`, `engine.ts` (three rule sets) |
+| Number Merge | `src/games/number-merge` | `NumberMerge.tsx`, `engine.ts` |
+| Mahjong Tiles | `src/games/mahjong-tiles` | `MahjongTiles.tsx`, `Face.tsx`, `engine.ts` (layouts, winnable deals) |
+| Minefield | `src/games/minefield` | `Minefield.tsx`, `engine.ts` (no-guess fields) |
+| Picture Logic | `src/games/picture-logic` | `PictureLogic.tsx`, `engine.ts`, `pictures.ts` |
+| Binary Grid | `src/games/binary-grid` | `BinaryGrid.tsx`, `engine.ts` |
+| Math Sprint | `src/games/math-sprint` | `MathSprint.tsx`, `engine.ts` |
+| Type Race | `src/games/type-race` | `TypeRace.tsx`, `text.ts`, `words.ts` |
 | Crazy Eights | `src/games/crazy-eights` | `CrazyEights.tsx`, `engine.ts` |
 | Rummy | `src/games/rummy` | `Rummy.tsx`, `engine.ts` (melds, best arrangement, computer) |
 | Teen Patti | `src/games/teen-patti` | `TeenPatti.tsx`, `engine.ts` (hand ranks, betting, computer) |

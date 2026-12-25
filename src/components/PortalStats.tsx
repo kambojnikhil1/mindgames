@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabase'
 interface Stats {
   players: number
   online_now: number
+  /** Computer players awake now; never part of online_now. */
+  bots_online?: number
   chess_games: number
   puzzles_solved: number
   sudoku_solved: number
@@ -52,6 +54,7 @@ export default function PortalStats() {
   const items = [
     { icon: '👥', value: s.players, label: 'players' },
     { icon: '🟢', value: s.online_now, label: 'online now' },
+    ...(s.bots_online ? [{ icon: '🤖', value: s.bots_online, label: 'bots ready to play' }] : []),
     { icon: '🎮', value: games, label: 'games played' },
     { icon: '🕹️', value: LIVE_GAMES.length, label: LIVE_GAMES.length === 1 ? 'game' : 'games to play' },
     { icon: '🧩', value: s.puzzles_solved, label: 'puzzles solved' },
@@ -61,7 +64,7 @@ export default function PortalStats() {
   return (
     <section aria-labelledby="stats-h">
       <h2 id="stats-h" className="mb-4 text-2xl font-bold">🌍 The portal right now</h2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((it) => (
           <div key={it.label} className="card p-4 text-center">
             <div className={`text-2xl ${it.label === 'online now' && it.value > 0 ? 'animate-pulse' : ''}`}>{it.icon}</div>

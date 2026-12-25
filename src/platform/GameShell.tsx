@@ -7,6 +7,7 @@ import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom'
 import { useTheme } from '../lib/theme'
 import type { GameManifest } from './types'
 import { SizeControl, StageProvider, stageVar, useStageState } from './stage'
+import OfflineButton from './offline/OfflineButton'
 
 const cache = new Map<string, ComponentType>()
 function lazyOnce(key: string, load: () => Promise<{ default: ComponentType }>) {
@@ -33,6 +34,18 @@ class GameErrorBoundary extends Component<{ name: string; children: ReactNode },
   }
   render() {
     if (!this.state.error) return this.props.children
+    if (!navigator.onLine)
+      return (
+        <div className="card mx-auto max-w-lg text-center">
+          <p className="mb-2 text-4xl">📴</p>
+          <h2 className="mb-1 text-lg font-bold">You’re offline</h2>
+          <p className="mb-4 text-sm text-slate-400">{this.props.name} isn’t downloaded on this device yet. Connect to the internet to play, and tap ⬇️ Offline in the game bar to save it for next time.</p>
+          <div className="flex justify-center gap-2">
+            <button className="btn-primary" onClick={() => location.reload()}>Try again</button>
+            <Link to="/offline" className="btn-ghost">Downloaded games</Link>
+          </div>
+        </div>
+      )
     return (
       <div className="card mx-auto max-w-lg text-center">
         <p className="mb-2 text-4xl">😵</p>
@@ -137,6 +150,7 @@ export default function GameShell({ game }: { game: GameManifest }) {
             {Settings && (
               <button className={iconBtn} onClick={() => setPanel('settings')} title={`${game.name} settings`} aria-label={`${game.name} settings`}>⚙️<span className="hidden md:inline">Settings</span></button>
             )}
+            {game.load && <OfflineButton game={game} className={iconBtn} />}
             {stageCtx && <SizeControl className={iconBtn} />}
             {document.fullscreenEnabled && (
               <button className={iconBtn} onClick={toggleFull} title={isFull ? 'Exit full screen (Esc)' : 'Full screen'} aria-label={isFull ? 'Exit full screen' : 'Full screen'}>

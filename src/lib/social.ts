@@ -151,10 +151,33 @@ export async function submitScore(userId: string | null, game: string, mode: str
     // ignore storage errors
   }
   if (supabase && userId) {
-    const { error } = await supabase.from('game_scores').insert({ user_id: userId, game_key: game, mode, time_ms: Math.max(0, Math.round(timeMs)), score })
-    if (error) console.error(error)
+    const row = { user_id: userId, game_key: game, mode, time_ms: Math.max(0, Math.round(timeMs)), score }
+    const ok = navigator.onLine && (await supabase.from('game_scores').insert(row).then(({ error }) => !error, () => false))
+    // Offline (or the server could not be reached): keep it and send it later.
+    if (!ok) queueScore(row)
   }
   return { best: better, prev }
+}
+
+const QUEUE = 'mindgames.scorequeue'
+type QueuedScore = { user_id: string; game_key: string; mode: string; time_ms: number; score: number | null }
+function queueScore(row: QueuedScore) {
+  try {
+    const q = JSON.parse(localStorage.getItem(QUEUE) ?? '[]') as QueuedScore[]
+    q.push(row)
+    localStorage.setItem(QUEUE, JSON.stringify(q.slice(-500)))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/** Send scores that were made while offline. */
+export async function flushScoreQueue() {
+  if (!supabase || !navigator.onLine) return
+  const q = JSON.parse(localStorage.getItem(QUEUE) ?? '[]') as QueuedScore[]
+  if (!q.length) return
+  const { error } = await supabase.from('game_scores').insert(q)
+  if (!error) localStorage.removeItem(QUEUE)
 }
 
 export function localBest(game: string, mode: string): { timeMs: number; score: number | null } | null {

@@ -22,6 +22,8 @@ const sudoku: GameManifest = {
   settings: () => import('./settings'),
   preview: () => import('./preview'),
   featured: 4,
+  // The number fonts from the 🎨 Look panel (see look.tsx).
+  offlineFiles: ['https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap', 'https://fonts.googleapis.com/css2?family=Andika:wght@400;700&display=swap', 'https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap', 'https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&display=swap', 'https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap'],
   resizable: { default: 520, min: 280, max: 1000 },
   howToPlay: [
     'Every row, column and box must contain each symbol exactly once.',

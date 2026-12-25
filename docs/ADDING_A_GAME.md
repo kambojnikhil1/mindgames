@@ -110,6 +110,22 @@ const game: GameManifest = {
 - **3D games** (Ludo, Carrom) use three.js, imported only from the game's own `scene.ts`
   through a dynamic `import('./scene')`, so nobody downloads it until they open the game.
 
+## Offline play
+
+Every game can be downloaded for offline play with no extra work. At build time
+`scripts/offline-plugin.ts` works out which files each game needs (everything its manifest's
+`load`/`settings` pull in) and writes `dist/offline.json` and the service worker `dist/sw.js`
+(from `src/platform/offline/sw.js`). The ⬇️ Offline button in the game bar and the
+`/offline` page (`src/pages/Offline.tsx`) use `src/platform/offline/offline.ts`.
+
+- If your game fetches files from `public/` or fonts from a URL, list them in the manifest:
+  `offlineFiles: ['/engine/x.wasm', 'https://fonts.googleapis.com/css2?family=…']`
+  (plain string literals; the build reads them from the file).
+- If part of the game needs the internet, say so: `onlineOnly: 'Live games against other people'`.
+- Card thumbnails (`preview.tsx`) and home-page demos (`demo.tsx`) are always available offline.
+- Turning offline support off for everyone: delete `src/platform/offline/sw.js`'s fetch handler,
+  or stop emitting `sw.js`. Browsers drop a service worker whose file returns 404.
+
 ## Where each game lives
 
 Everything a game needs is inside `src/games/<key>/`. To change one game, only open its folder:

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useTheme } from '../lib/theme'
 import { CATEGORIES, type GameManifest } from './types'
 import { isNew } from './registry'
+import { useOfflineState } from './offline/offline'
 
 const previews = new Map<string, ComponentType>()
 const previewOf = (g: GameManifest) => {
@@ -58,6 +59,7 @@ export default function GameTile({ game, size = 'md' }: { game: GameManifest; si
     )
   ) : null
 
+  const offline = !!useOfflineState().records[game.key]
   return (
     <div className={`game-tile group relative overflow-hidden rounded-3xl border border-white/10 bg-slate-900 shadow-lg transition duration-300 ${soon ? 'opacity-75' : 'hover:-translate-y-1.5 hover:shadow-2xl'}`}>
       <Link to={game.path} className="flex h-full flex-col" aria-label={`${game.name}: ${game.tagline}`}>
@@ -73,6 +75,7 @@ export default function GameTile({ game, size = 'md' }: { game: GameManifest; si
               isNew(game) && <span className="tile-badge-new rounded-full bg-amber-300 px-2 py-0.5 text-amber-950">✨ New</span>
             )}
             {game.status === 'beta' && <span className="rounded-full bg-black/40 px-2 py-0.5 backdrop-blur">Beta</span>}
+            {offline && <span className="rounded-full bg-emerald-500/85 px-2 py-0.5" title="Downloaded: plays without internet">✓ Offline</span>}
             {game.kids && !sm && <span className="rounded-full bg-black/40 px-2 py-0.5 backdrop-blur">🧸 Kids</span>}
           </div>
           <span className={`absolute bottom-2 left-3 flex items-center justify-center rounded-2xl bg-white/25 shadow-lg backdrop-blur transition group-hover:rotate-6 group-hover:scale-110 ${sm ? 'h-9 w-9 text-lg' : 'h-12 w-12 text-2xl'}`}>{game.emoji}</span>

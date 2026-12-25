@@ -35,7 +35,7 @@ export default function Home() {
               )}
             </h1>
             <p className="mt-4 max-w-xl text-lg text-slate-300">
-              Chess with a friendly AI coach, 3D Ludo and Carrom, Solitaire and Crazy Eights, Sudoku from tiny 4×4 to expert, and Memory. One account saves everything.
+              Chess with a friendly AI coach, 3D Ludo and Carrom, Rummy, Teen Patti, Solitaire and Crazy Eights, Sudoku from tiny 4×4 to expert, and Memory. Download any game and play offline.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link to="/chess/play" className="btn-primary px-5 py-3 text-base">♞ Play chess</Link>

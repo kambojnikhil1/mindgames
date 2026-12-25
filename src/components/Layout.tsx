@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from '../lib/supabase'
 import { SITE_NAME } from '../config'
 import SupportButton from './SupportButton'
 import ContactButton from './ContactButton'
+import { useOnline } from '../platform/offline/offline'
 import AchievementToast from './AchievementToast'
 import SocialPresence from './SocialPresence'
 import ThemePanel from './ThemePanel'
@@ -23,6 +24,7 @@ const LINKS = [
 export default function Layout() {
   const { user, profile, signOut } = useAuth()
   const location = useLocation()
+  const online = useOnline()
   usePlayTimeTracker(location.pathname)
   // A game keeps its shell mounted while moving between its own sub-pages.
   const game = gameForPath(location.pathname)
@@ -76,6 +78,11 @@ export default function Layout() {
           ))}
         </nav>
       </header>
+      {!online && (
+        <div className="border-b border-amber-500/30 bg-amber-500/15 px-4 py-2 text-center text-sm text-amber-200">
+          📴 You’re offline. Downloaded games still work. <Link to="/offline" className="font-semibold underline">See downloads</Link>
+        </div>
+      )}
       <main className={`mx-auto w-full flex-1 px-4 py-8 ${game?.resizable ? 'max-w-[1500px]' : 'max-w-6xl'}`}>
         <div key={pageKey} className="page-in">
           <Suspense fallback={<Spinner />}>
@@ -88,6 +95,7 @@ export default function Layout() {
       <footer className="border-t border-slate-800 py-6 text-center text-xs text-slate-500">
         <div className="flex flex-wrap items-center justify-center gap-3">
           <span>© {new Date().getFullYear()} {SITE_NAME} · Engine: Stockfish (GPLv3)</span>
+          <Link to="/offline" className="rounded-lg border border-emerald-500/40 px-3 py-1.5 text-emerald-300 hover:bg-emerald-500/10">📲 Play offline</Link>
           <ContactButton className="text-xs" />
           <SupportButton className="text-xs" />
         </div>

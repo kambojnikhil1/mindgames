@@ -31,6 +31,8 @@ const chess: GameManifest = {
   preview: () => import('./preview'),
   featured: 1,
   idleMinutes: 5,
+  offlineFiles: ['/engine/stockfish-19-lite-single.js', '/engine/stockfish-19-lite-single.wasm', '/openings.json', '/puzzles/sample.json'],
+  onlineOnly: 'Live games against other people',
   resizable: { default: 560, min: 300, max: 1100 },
   nav: [
     { to: '', label: 'Home' },

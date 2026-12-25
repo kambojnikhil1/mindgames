@@ -67,6 +67,13 @@ export interface GameManifest {
    * drag handle). Default width in px. Pages read it as the CSS variable --board-w; use the
    * `stage-grid` and `stage-board` classes, and drop a <ResizeHandle /> in the board's box.
    */
+  /**
+   * Extra files a game needs offline, beyond its own code: files in public/ (e.g. '/engine/x.wasm')
+   * or font URLs. Keep it a plain list of string literals: the build reads it from this file.
+   */
+  offlineFiles?: string[]
+  /** Parts that still need the internet when played offline (shown on the download button). */
+  onlineOnly?: string
   resizable?: { default: number; min?: number; max?: number }
   /** Show on the home page; lower numbers first. */
   featured?: number

@@ -6,6 +6,7 @@ import { GAMES } from './platform/registry'
 import GameShell, { Spinner } from './platform/GameShell'
 
 const Login = lazy(() => import('./pages/Login'))
+const Offline = lazy(() => import('./pages/Offline'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Friends = lazy(() => import('./pages/Friends'))
 const PlayerProfile = lazy(() => import('./pages/PlayerProfile'))
@@ -21,6 +22,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="games" element={<Catalog />} />
+          <Route path="offline" element={<Offline />} />
           <Route path="login" element={<Login />} />
           <Route path="profile" element={<Profile />} />
           <Route path="dashboard" element={<Dashboard />} />
